@@ -215,7 +215,7 @@ def add_rice_gift_dock(document, selector=".wreath-promotion, main > .shop, main
 .bv-gift-dock a:hover{background:#435d49}.bv-gift-dock a:focus-visible{outline:3px solid #a58a5b;outline-offset:2px}
 @media print{.bv-gift-dock{display:none}}
 </style>'''
-    control = '<div class="bv-gift-dock" data-banner="' + html.escape(selector, quote=True) + '" hidden><a>친환경 쌀빛그림화환 선물하기</a></div>'
+    control = '<div class="bv-gift-dock" data-banner="' + html.escape(selector, quote=True) + '" hidden><a>친환경 쌀빛그림화환 보내기</a></div>'
     script = '''<script>
 (() => {
   const dock = document.querySelector('.bv-gift-dock');
@@ -229,10 +229,6 @@ def add_rice_gift_dock(document, selector=".wreath-promotion, main > .shop, main
   try { url = new URL(link.href); } catch (_) { return; }
   if (url.protocol !== 'https:' || url.username || url.password) return;
   const button = dock.querySelector('a');
-  const memorial = banner.classList.contains('memorial-promotion')
-    || document.title.includes('부고')
-    || Array.from(document.querySelectorAll('main h2')).some((h) => h.textContent.trim() === '장례 안내');
-  if (memorial) button.textContent = '친환경 쌀빛그림화환 보내기';
   button.href = href;
   if (link.target === '_blank') { button.target = '_blank'; button.rel = 'noopener noreferrer'; }
   new IntersectionObserver(([entry]) => {
