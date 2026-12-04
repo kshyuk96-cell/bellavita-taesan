@@ -215,6 +215,7 @@ def add_rice_gift_dock(document, selector=".wreath-promotion, main > .shop, main
 .bv-gift-dock a:hover{background:#435d49}.bv-gift-dock a:focus-visible{outline:3px solid #a58a5b;outline-offset:2px}
 @media print{.bv-gift-dock{display:none}}
 </style>'''
+    style += '<style id="bv-invitation-action-priority">\nmain .ceremony-details .original-action,main .details .action.original{display:inline-flex;width:min(68%,248px);min-height:44px;margin:12px auto 0;padding:8px 12px;line-height:1.45;font-size:clamp(14px,3.65vw,16px);font-weight:600;background:transparent;color:#304737;border:1px solid #809184;white-space:normal;text-wrap:balance}\nmain .ceremony-details .original-action:hover,main .details .action.original:hover{background:#e3e9df;color:#304737}\nmain .wreath-promotion:not(.memorial-promotion) .order-action,main .shop .action{display:flex;align-items:center;justify-content:center;width:min(100%,438px);min-height:64px;margin:18px auto 0;padding:13px 12px;line-height:1.3;font-size:clamp(16px,4.45vw,21px);font-weight:750;white-space:normal;text-wrap:balance}\n</style>'
     control = '<div class="bv-gift-dock" data-banner="' + html.escape(selector, quote=True) + '" hidden><a>친환경 쌀빛그림화환 보내기</a></div>'
     script = '''<script>
 (() => {
@@ -222,18 +223,37 @@ def add_rice_gift_dock(document, selector=".wreath-promotion, main > .shop, main
   const banners = [...document.querySelectorAll(dock.dataset.banner)];
   const banner = banners.find((node) => node.classList.contains('wreath-promotion')) || banners[0];
   const link = banner && (banner.matches('a[href]') ? banner : banner.querySelector('a.order-link[href],a.action[href]'));
-  if (!link || !('IntersectionObserver' in window)) return;
+  if (!link) return;
   const href = link.getAttribute('href');
   if (!href || href.trim().startsWith('#')) return;
   let url;
   try { url = new URL(link.href); } catch (_) { return; }
   if (url.protocol !== 'https:' || url.username || url.password) return;
   const button = dock.querySelector('a');
+  if (!banner.classList.contains('memorial-promotion')) {
+    const visibleOrder = banner.querySelector('.order-action, .action');
+    if (visibleOrder && visibleOrder.textContent.trim() === '쌀빛그림화환 주문하기') {
+      visibleOrder.textContent = '친환경 쌀빛그림화환 주문하기';
+    }
+  }
   button.href = href;
   if (link.target === '_blank') { button.target = '_blank'; button.rel = 'noopener noreferrer'; }
-  new IntersectionObserver(([entry]) => {
-    dock.hidden = entry.isIntersecting || entry.boundingClientRect.bottom <= 0;
-  }).observe(banner);
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    const rect = banner.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+    dock.hidden = rect.top + rect.height / 2 <= bottom;
+  };
+  const queue = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+  window.addEventListener('scroll', queue, {passive:true});
+  window.addEventListener('resize', queue, {passive:true});
+  window.addEventListener('pageshow', queue);
+  document.addEventListener('load', queue, true);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', queue, {passive:true});
+  if ('ResizeObserver' in window) new ResizeObserver(queue).observe(banner);
+  queue();
 })();
 </script>'''
     return document.replace('</head>', style + '</head>', 1).replace('</body>', control + script + '</body>', 1)
