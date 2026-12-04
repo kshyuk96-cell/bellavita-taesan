@@ -588,19 +588,33 @@ def engine(root,origin,legacy,extract):
         return ENGINES[key]
 
 
+def decorate_public_invitation(status, mime, raw):
+    # Presentation-only at HTTP read time; persisted publication and order links are unchanged.
+    if status != 200 or not mime or not mime.startswith('text/html') or not raw:
+        return raw
+    try:
+        document = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        return raw
+    if not re.search(r'<(?:a|section|div)\b[^>]*\bclass=["\'](?:[^"\']*\s)?(?:wreath-promotion|shop|products)(?:\s[^"\']*)?["\']', document):
+        return raw
+    return render.add_rice_gift_dock(document).encode('utf-8')
+
+
 def dispatch(handler,method,path,root,origin,legacy,extract):
     """Return True when consumed. Invoke before existing do_GET/do_POST routes."""
     legacy_page=re.fullmatch(r'/i/([a-f0-9]{32})/(93500\.html|99000\.html)',path)
     if legacy_page and method in ('GET','HEAD'):
         worker=engine(root,origin,legacy,extract);reply=erp_invitation_library.public(root,*legacy_page.groups())
         if reply:
-            status,mime,raw=reply;handler.send_response(status);handler.send_header('Content-Type',mime);handler.send_header('Cache-Control','no-store');handler.send_header('Content-Length',str(len(raw)));handler.end_headers()
+            status,mime,raw=reply;raw=decorate_public_invitation(status,mime,raw);handler.send_response(status);handler.send_header('Content-Type',mime);handler.send_header('Cache-Control','no-store');handler.send_header('Content-Length',str(len(raw)));handler.end_headers()
             if method!='HEAD':handler.wfile.write(raw)
             return True
     if not path.startswith(('/erp/invitations/','/erp/i/','/erp/ai/')):return False
     public=re.fullmatch(r'/erp/i/([a-f0-9]{32})/(93500\.html|99000\.html|thumbnail\.jpg|sample\.webp|hero\.webp|checkout-photo\.webp)',path)
     if public and method in ('GET','HEAD'):
         status,mime,raw=engine(root,origin,legacy,extract).public(*public.groups())
+        raw=decorate_public_invitation(status,mime,raw)
         handler.send_response(status);handler.send_header('Cache-Control','no-store')
         handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
         if mime:handler.send_header('Content-Type',mime)

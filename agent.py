@@ -1498,6 +1498,8 @@ class Handler(BaseHTTPRequestHandler):
                 page = (ROOT / 'invitations' / match[1] / match[2]).read_bytes()
             except FileNotFoundError:
                 return self.send_json({'error': '초대장을 찾지 못했어요.'}, 404)
+            if match[2].endswith('.html'):
+                page = erp_invitations.decorate_public_invitation(200, 'text/html; charset=utf-8', page)
             self.send_response(200)
             self.send_header('Content-Type', 'image/jpeg' if match[2].endswith('.jpg') else 'text/html; charset=utf-8')
             self.send_header('Cache-Control', 'public, max-age=300')

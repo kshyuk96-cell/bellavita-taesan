@@ -205,6 +205,44 @@ def message(v,kind,price,url):
     return '\n\n'.join(re.sub(r'https?://[^\s]+','',line).strip() if line!=url else url for line in lines if line)
 
 
+def add_rice_gift_dock(document, selector=".wreath-promotion, main > .shop, main > .products", preview=False):
+    if preview or 'class="bv-gift-dock"' in document:
+        return document
+    style = '''<style>
+.bv-gift-dock{position:fixed;inset:auto 0 0;z-index:10;padding:8px max(12px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));pointer-events:none}
+.bv-gift-dock[hidden]{display:none}
+.bv-gift-dock a{display:flex;align-items:center;justify-content:center;width:min(100%,460px);min-height:52px;margin:auto;padding:10px 12px;border:1px solid #c4ac74;border-radius:12px;background:#304737;color:#fffaf0;text-align:center;text-decoration:none;word-break:keep-all;overflow-wrap:anywhere;font:700 clamp(15px,4.4vw,19px)/1.35 "Noto Sans KR",system-ui,sans-serif;box-shadow:0 5px 22px #24271f50;pointer-events:auto}
+.bv-gift-dock a:hover{background:#435d49}.bv-gift-dock a:focus-visible{outline:3px solid #a58a5b;outline-offset:2px}
+@media print{.bv-gift-dock{display:none}}
+</style>'''
+    control = '<div class="bv-gift-dock" data-banner="' + html.escape(selector, quote=True) + '" hidden><a>친환경 쌀빛그림화환 선물하기</a></div>'
+    script = '''<script>
+(() => {
+  const dock = document.querySelector('.bv-gift-dock');
+  const banners = [...document.querySelectorAll(dock.dataset.banner)];
+  const banner = banners.find((node) => node.classList.contains('wreath-promotion')) || banners[0];
+  const link = banner && (banner.matches('a[href]') ? banner : banner.querySelector('a.order-link[href],a.action[href]'));
+  if (!link || !('IntersectionObserver' in window)) return;
+  const href = link.getAttribute('href');
+  if (!href || href.trim().startsWith('#')) return;
+  let url;
+  try { url = new URL(link.href); } catch (_) { return; }
+  if (url.protocol !== 'https:' || url.username || url.password) return;
+  const button = dock.querySelector('a');
+  const memorial = banner.classList.contains('memorial-promotion')
+    || document.title.includes('부고')
+    || Array.from(document.querySelectorAll('main h2')).some((h) => h.textContent.trim() === '장례 안내');
+  if (memorial) button.textContent = '친환경 쌀빛그림화환 보내기';
+  button.href = href;
+  if (link.target === '_blank') { button.target = '_blank'; button.rel = 'noopener noreferrer'; }
+  new IntersectionObserver(([entry]) => {
+    dock.hidden = entry.isIntersecting || entry.boundingClientRect.bottom <= 0;
+  }).observe(banner);
+})();
+</script>'''
+    return document.replace('</head>', style + '</head>', 1).replace('</body>', control + script + '</body>', 1)
+
+
 def page(v,kind,price,order_url,sample,hero,og,url,preview=False):
     if kind=='memorial':
         import sys
