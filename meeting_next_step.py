@@ -29,7 +29,7 @@ LOADER = (
     '좋은 제안은 해당 업무에서 AI가 읽거나 찾아 연결할 실제 자료와, 화면·절차가 어떻게 바뀌는지 보여준다. '
     '가능하면 기존 ERP 화면에서 AI가 문서·변경 내용을 읽고, 확정된 규칙이 금액·수량을 계산하며, 사람이 예외나 결정을 확인하도록 구분하라. '
     '사실과 기준이 충분하면 AX 전환 가능, 일부만 도울 수 있으면 AI 보조 우선, 입력·기준을 먼저 갖춰야 하면 기준 정리 우선을 판단하라. '
-    '제안은 이 세 가지 중 하나 뒤에 콜론을 붙이고, 바로 회사·업무에 맞는 AI 접목 방식을 쓰는 한국어 한 문장 140자 이내다. '
+    '제안은 이 세 가지 중 하나 뒤에 콜론을 붙이고, 바로 회사·업무에 맞는 AI 접목 방식을 쓰는 한국어 한 문장으로, 되도록 90자 이내이며 최대 130자다. '
     '로얄지엘에스 정산 예시: AX 전환 가능: AI가 과거 정산서와 현재 견적을 노선·과금중량·할증 기준으로 연결해 차이만 견적 화면에 띄우고 담당자가 예외를 확인하게 하세요. '
     '주어링 변경 예시: AX 전환 가능: AI가 승인 도면과 공정 기록을 대조해 구형 작업분과 미착수분을 나누고 담당자가 재작업을 판단하게 하세요. '
     '예시는 해당 업무일 때만 참고하고 답변을 그대로 반복하거나 모르는 시스템·자료·기간이 있다고 단정하지 마라. '
@@ -164,10 +164,20 @@ def model_next_step(company, answer, clarification, environ):
             raise
     try:
         data_text = response.output_text.strip()
-        fenced = re.fullmatch(r'```(?:json)?\s*(.*?)\s*```', data_text, re.I | re.S)
-        return json.loads(fenced.group(1) if fenced else data_text)
-    except (TypeError, ValueError, AttributeError):
+    except (TypeError, AttributeError):
         return None
+    fenced = re.fullmatch(r'```(?:json)?\s*(.*?)\s*```', data_text, re.I | re.S)
+    candidate = fenced.group(1) if fenced else data_text
+    try:
+        result = json.loads(candidate)
+    except ValueError:
+        if candidate.startswith(('AX 전환 가능:', 'AI 보조 우선:', '기준 정리 우선:')):
+            return {'kind':'suggestion','suggestion':candidate}
+        log_stage('output_json_shape')
+        return None
+    if isinstance(result, str):
+        return {'kind':'question' if result.rstrip().endswith(('?', '？')) else 'suggestion','suggestion':result}
+    return result
 
 
 def one_sentence(result):
@@ -178,22 +188,30 @@ def one_sentence(result):
     if re.search(r'https?://|www\.|[<>\x00-\x1f]|[\x7f-\x9f\ud800-\udfff]|\S+@\S+|(?<!\d)0\d{1,2}[- .]\d{3,4}[- .]\d{4}(?!\d)', raw, re.I):
         return None
     text = re.split(r'(?<=[.!?。！？])(?:\s+(?!\d)|(?=[가-힣]))', raw, maxsplit=1)[0]
-    if not 4 <= len(text) <= 140 or not re.search('[가-힣]', text):
+    if not 4 <= len(text) <= 159 or not re.search('[가-힣]', text):
         return None
     if not text.endswith(('.', '?', '!', '。', '？', '！')):
-        if len(text) == 140: return None
+        if len(text) == 159: return None
         text += '.'
     return text
 
 
 
 def result_payload(result, *, followup):
-    if not isinstance(result, dict) or set(result) != {'kind', 'suggestion'}:
+    if not isinstance(result, dict):
         return None
-    kind = result['kind']
-    sentence = one_sentence(result['suggestion'])
-    if not sentence or kind not in ('question', 'suggestion'):
+    kind = result.get('kind', 'suggestion')
+    raw = result.get('suggestion')
+    if not isinstance(raw, str):
+        log_stage('output_missing_text')
         return None
+    condensed = ' '.join(raw.strip().split())
+    sentence = one_sentence(condensed)
+    if not sentence:
+        log_stage('output_invalid_sentence_long' if len(condensed) > 159 else 'output_invalid_sentence_other')
+        return None
+    if kind not in ('question', 'suggestion'):
+        kind = 'question' if sentence.endswith(('?', '？')) else 'suggestion'
     query = kind == 'question' or sentence.endswith(('?', '？'))
     if not followup:
         if query:
