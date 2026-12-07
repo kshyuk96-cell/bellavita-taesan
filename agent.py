@@ -1165,6 +1165,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.order_message('카톡에서 “초대장 주문관리”를 열어 직원 로그인을 해 주세요.', 401)
 
     def do_POST(self):
+        if self.path == '/api/bigmountain/meeting-next-step':
+            import meeting_next_step
+            if meeting_next_step.dispatch(self, ROOT):
+                return
         if self.path == '/pc/planning-probe':
             import planning_probe
             token = os.getenv('TAESAN_PC_PROBE_TOKEN', '')
