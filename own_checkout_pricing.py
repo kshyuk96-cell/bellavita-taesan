@@ -16,6 +16,8 @@ def apply(product, slot):
     if (str(slot), old_base) not in {('93500', 93500), ('99000', 99000), ('99000', 120000), ('99000', PREMIUM_PRICE)}:
         return product
     base = current_base(old_base)
+    if "groups" not in product:
+        return {**product, "price": base}
     groups = []
     for group in product['groups']:
         if group['label'] != '상품 선택':
