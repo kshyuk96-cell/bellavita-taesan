@@ -9,7 +9,9 @@ import threading
 import time
 from contextlib import closing
 from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, build_opener
+
+from sendon_relay import SEND_PATH, request_for
 
 STAFF = 'STAFF_NEW_ORDER'
 CUSTOMER = 'CUSTOMER_ORDER_RECEIPT'
@@ -119,9 +121,10 @@ def transmit(template, recipient, variables, *, env=None, open_request=None):
         'sendProfileId':'@bellavita', 'templateId':template, 'useCredit':True,
         'to':[{'phone':recipient, 'variables':{f'#{{{key}}}':str(value) for key, value in variables.items()}}],
     }
-    request = Request(API, json.dumps(body, ensure_ascii=False).encode(), {
-        'Authorization':'Basic '+auth, 'Content-Type':'application/json',
-    })
+    try:
+        request = request_for(env, SEND_PATH, 'Basic '+auth, json.dumps(body, ensure_ascii=False).encode())
+    except ValueError:
+        return 'held', '', 'CONFIG_ERROR', '센드온 중계 설정 확인 필요'
     try:
         with (open_request or build_opener(NoRedirect).open)(request, timeout=12) as response:
             result = json.loads(response.read(100_000))
@@ -196,9 +199,9 @@ def reconcile(db, order_id, template, group, recipient, env, *, open_request=Non
     if not live_enabled(env):
         return
     auth = base64.b64encode(f"{env['SENDON_ID']}:{env['SENDON_API_KEY']}".encode()).decode()
-    endpoint = f'https://api.sendon.io/v2/statistics/messaging/groups/{group}/messages'
-    request = Request(endpoint, headers={'Authorization':'Basic '+auth})
+    endpoint = f'/v2/statistics/messaging/groups/{group}/messages'
     try:
+        request = request_for(env, endpoint, 'Basic '+auth)
         with (open_request or build_opener(NoRedirect).open)(request, timeout=12) as response:
             response_data = json.loads(response.read(100_000))
         data = response_data.get('data') or {}
