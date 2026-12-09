@@ -2,17 +2,18 @@
 import re
 
 WEIGHT = re.compile(r'(?<!\d)(10|20|30)\s*(?:kg|㎏|키로|킬로)', re.I)
+PREMIUM_PRICE = 110000
 UPGRADE_TOTALS = {20: 170000, 30: 220000}
 OWN_ORDER = re.compile(r'/i/[a-f0-9]{32}/(?:93500|99000)/order$')
 
 
 def current_base(amount):
-    return 120000 if amount == 99000 else amount
+    return PREMIUM_PRICE if amount in (99000, 120000) else amount
 
 
 def apply(product, slot):
     old_base = product.get('price')
-    if (str(slot), old_base) not in {('93500', 93500), ('99000', 99000), ('99000', 120000)}:
+    if (str(slot), old_base) not in {('93500', 93500), ('99000', 99000), ('99000', 120000), ('99000', PREMIUM_PRICE)}:
         return product
     base = current_base(old_base)
     groups = []
@@ -32,6 +33,6 @@ def apply(product, slot):
 
 def public_copy(text, slot, order_url):
     if str(slot) == '99000' and OWN_ORDER.search(order_url or ''):
-        return re.sub(r'(쌀빛그림화환 (?:주문|신청)하기|쌀빛그림화환 안내|화환 안내(?:🌾)?) · 99,000원',
-                      r'\1 · 120,000원', text)
+        return re.sub(r'(쌀빛그림화환 (?:주문|신청)하기|쌀빛그림화환 안내|화환 안내(?:🌾)?) · (?:99,000|120,000)원',
+                      rf'\g<1> · {PREMIUM_PRICE:,}원', text)
     return text

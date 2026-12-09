@@ -574,7 +574,7 @@ def make(source, root, origin, extract, photo=None, *, direct_blogpay=False):
                 snapshot['wedding_photo'] = event['wedding_photo']
             if 'wedding_crop' in event:
                 snapshot['wedding_crop'] = event['wedding_crop']
-            (folder / f'{price}.order.json').write_text(json.dumps(snapshot, ensure_ascii=False), encoding='utf-8')
+            (folder / f'{price}.order.json').write_text(json.dumps(checkout.own_checkout_pricing.apply(snapshot, price), ensure_ascii=False), encoding='utf-8')
         (folder / f'{price}.html').write_text(page(event, date, clock, order_url, preview, url), encoding='utf-8')
         amount = checkout.own_checkout_pricing.current_base(price) if products else price
         message = kakao_copy(event, date, clock, amount, url)

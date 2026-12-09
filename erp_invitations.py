@@ -425,7 +425,7 @@ class Engine:
             image,boxes=render.composite(v,kind,photos)
             parts=erp_invitation_auto.components(render,v,kind,photos,image)
         local=data.get('orderMode')=='invitation-checkout'
-        prices='93,500원·120,000원' if local else '93,500원·99,000원'
+        prices=f'93,500원·{own_checkout_pricing.PREMIUM_PRICE:,}원' if local else '93,500원·99,000원'
         self.progress(data.get('requestId',''),5,'두 가격 주문서 생성',prices+' 주문서를 준비하고 있습니다.')
         local_key,items,snapshots=erp_local_checkout.build(self.checkout_root,self.origin,data) if local else ('',erp_manual_blogpay.products(v) if data.get('orderMode')=='blogpay-manual' else self.products(render.product_name(v,kind)),{})
         sample=render.image_bytes(image)

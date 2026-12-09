@@ -10,7 +10,8 @@ class OwnCheckoutPriceTest(unittest.TestCase):
             'consent': 'yes', 'sender': '테스트', 'buyer_phone': '01000000000',
             'same_buyer': 'yes', 'payment_method': 'payapp', 'quantity': '1',
         }
-        for old_price, base in ((93500, 93500), (99000, 120000)):
+        for slot, old_price, base in ((93500, 93500, 93500), (99000, 99000, 110000),
+                                      (99000, 120000, 110000), (99000, 110000, 110000)):
             snapshot = {
                 'number': '123', 'title': '테스트', 'price': old_price,
                 'date': '2026-12-01', 'clock': '12:00', 'venue': '장소',
@@ -21,8 +22,8 @@ class OwnCheckoutPriceTest(unittest.TestCase):
                     for kg, extra in ((10, 0), (20, 51000), (30, 101000))
                 }}],
             }
-            current = pricing.apply(snapshot, str(old_price))
-            self.assertEqual(current, pricing.apply(current, str(old_price)))
+            current = pricing.apply(snapshot, slot)
+            self.assertEqual(current, pricing.apply(current, slot))
             self.assertEqual(snapshot['price'], old_price)
             page = checkout.render(current, '#', False)
             self.assertIn(f'{base:,}원', page)
@@ -39,4 +40,4 @@ class OwnCheckoutPriceTest(unittest.TestCase):
         self.assertEqual(pricing.public_copy(copy, 99000, 'https://blogpay.example/item'), copy)
         own = 'https://orders.example/i/' + 'a' * 32 + '/99000/order'
         self.assertEqual(pricing.public_copy(copy, 99000, own),
-                         '🌾 화환 안내🌾 · 120,000원\n별도 안내 99,000원')
+                         '🌾 화환 안내🌾 · 110,000원\n별도 안내 99,000원')

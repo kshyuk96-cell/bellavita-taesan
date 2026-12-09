@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import checkout
+import own_checkout_pricing
 from erp_memorial_invitation import product_title
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def build(root,origin,data):
  if not re.fullmatch('[a-f0-9]{32}',template):raise ValueError('자체 주문서 기준 양식을 확인하세요.')
  for price in PRICES:
   source=Path(root)/'invitations'/template/f'{price}.order.json'
-  if not source.is_file():raise ValueError('기존 자체 주문서 기준 양식이 없습니다. 93,500원·99,000원 양식을 확인하세요.')
+  if not source.is_file():raise ValueError('기존 자체 주문서 기준 양식이 없습니다. 자체 주문서 양식 두 개를 확인하세요.')
   original=json.loads(source.read_text());groups=copy.deepcopy(original['groups'])
   if {g['label'] for g in groups}!={'축하 문구','받으시는 분','상품 선택'}:raise ValueError('기준 주문서 옵션을 확인하세요.')
   if data['kind'] in ('event','memorial'):
@@ -33,6 +34,7 @@ def build(root,origin,data):
   number=str(int(hashlib.sha256((key+':'+str(price)).encode()).hexdigest()[:15],16))
   when=dt.datetime.fromisoformat(v['date']+'T'+v['time']).replace(tzinfo=dt.timezone(dt.timedelta(hours=9)))
   snapshots[price]={'number':number,'title':product_title(v) if data['kind']=='memorial' else v['name'],'price':price,'images':original.get('images',[]),'groups':groups,'date':v['date'],'clock':v['time'],'venue':v['venue'],'address':v['address'],'source':v.get('sourceUrl',''),'event_time':when.isoformat(),'localCheckout':True,'kind':data['kind']}
+  snapshots[price]=own_checkout_pricing.apply(snapshots[price],price)
   if data['kind']=='memorial':snapshots[price]['funeralRoom']=v.get('funeralRoom','')
   items.append({'price':price,'productId':number,'orderUrl':origin+f'/i/{key}/{price}/order','verified':True,'source':'own-checkout'})
  return key,items,snapshots
