@@ -143,6 +143,8 @@ class Engine:
             db.execute('CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, path TEXT NOT NULL)')
             recover=[r['id'] for r in db.execute("SELECT id FROM jobs WHERE state IN ('queued','running')")]
         erp_invitation_library.register(self,self.checkout_root)
+        import erp_invitation_relink_20261209
+        erp_invitation_relink_20261209.apply(self.checkout_root,self.origin)
         for key in recover:self.schedule(key)
 
     def db(self):
