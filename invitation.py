@@ -20,7 +20,7 @@ import checkout
 from blogpay import BlogPay, PRICES
 
 SEOUL = ZoneInfo('Asia/Seoul')
-HOSTS = {'bojagicard.com', 'feelcard.co.kr', 'salondeletter.com', 'toourguest.com', 'itscard.co.kr', 'itscard.com', 'mcard.itscard.co.kr', 'happyceo.kr'}
+HOSTS = {'bojagicard.com', 'feelcard.co.kr', 'salondeletter.com', 'toourguest.com', 'itscard.co.kr', 'itscard.com', 'mcard.itscard.co.kr', 'happyceo.kr', 'makedear.com'}
 WHEN = re.compile(r'(20\d\d)[년./-]\s*(\d{1,2})[월./-]\s*(\d{1,2})일?[T\s]*[ (]*(?:[월화수목금토일](?:요일)?\)?)?\s*(오전|오후)?\s*(\d{1,2})(?:\s*시\s*(?:(\d{1,2})\s*분)?|:(\d{1,2}))')
 PRODUCT_LOCK = threading.Lock()
 
@@ -184,7 +184,11 @@ def parse_page(source, raw, extract=None):
             event = parse_page(links[0], get_page(links[0]), extract)
             event['source'] = source
             return event
-    if host in ('mcard.itscard.co.kr', 'itscard.co.kr') and (card := itscard_record(source)):
+    import invitation_makedear
+    if host == 'makedear.com' and (card := invitation_makedear.fields(source, tree)):
+        date, venue, address, families, photos = card
+        cover = photos[0] if photos else cover
+    elif host in ('mcard.itscard.co.kr', 'itscard.co.kr') and (card := itscard_record(source)):
         date, venue, address, families, photos = itscard_fields(card)
         cover = photos[0] if photos else cover
     elif state:
