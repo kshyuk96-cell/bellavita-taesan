@@ -144,7 +144,7 @@ def current_html(root,row,price):
     if row.get('thumbnailVersion'):
         raw=re.sub(r'(thumbnail\.jpg)(?:\?v=[a-f0-9]+)?',r'\1?v='+row['thumbnailVersion'],raw)
     order_url=next((item.get('orderUrl') for item in row.get('links',[]) if item.get('price')==price),'')
-    return own_checkout_pricing.public_copy(raw,price,order_url)
+    return own_checkout_pricing.public_copy(raw,price,order_url,row.get('kind'))
 def nodes(tree):
     return tree.xpath('//h1[not(*)]|//h2[not(*)]|//h3[not(*)]|//p[not(*)]')
 def detail(root,row):

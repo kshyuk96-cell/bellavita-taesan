@@ -253,9 +253,10 @@ class Engine:
         if not row:return None
         if row['state'] in ('done','error','cancelled'):
             result=json.loads(row['result'])
+            kind=json.loads(row['input']).get('kind')
             for item in result.get('items',[]):
                 if 'message' in item:
-                    item['message']=own_checkout_pricing.public_copy(item['message'],item['price'],item.get('orderUrl'))
+                    item['message']=own_checkout_pricing.public_copy(item['message'],item['price'],item.get('orderUrl'),kind)
             return result
         answer={'requestId':key,'status':'processing','action':row['action']}
         try:progress=json.loads(row['result'] or '{}').get('progress')
@@ -427,7 +428,7 @@ class Engine:
             image,boxes=render.composite(v,kind,photos)
             parts=erp_invitation_auto.components(render,v,kind,photos,image)
         local=data.get('orderMode')=='invitation-checkout'
-        prices=f'93,500원·{own_checkout_pricing.PREMIUM_PRICE:,}원' if local else '93,500원·99,000원'
+        prices=f'93,500원·{own_checkout_pricing.current_base(99000,kind):,}원' if local else '93,500원·99,000원'
         self.progress(data.get('requestId',''),5,'두 가격 주문서 생성',prices+' 주문서를 준비하고 있습니다.')
         local_key,items,snapshots=erp_local_checkout.build(self.checkout_root,self.origin,data) if local else ('',erp_manual_blogpay.products(v) if data.get('orderMode')=='blogpay-manual' else self.products(render.product_name(v,kind)),{})
         sample=render.image_bytes(image)
@@ -489,10 +490,10 @@ class Engine:
         for item in result['items']:
             self.check_cancelled(key)
             price=item['price'];url=origin+f'/{price}.html'
-            amount=own_checkout_pricing.current_base(price) if data.get('orderMode')=='invitation-checkout' else price
+            amount=own_checkout_pricing.current_base(price,data['kind']) if data.get('orderMode')=='invitation-checkout' else price
             documents[f'{price}.html']=render.page(data['values'],data['kind'],amount,item['orderUrl'],json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else origin+'/sample.webp',origin+'/hero.webp' if assets['hero.webp'] else '',origin+'/thumbnail.jpg',url)
             items.append({**item,'url':url,'message':render.message(data['values'],data['kind'],amount,url)})
-        result={**result,'items':items,'jobId':row['public_id'],'publishedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'thumbnail':origin+'/thumbnail.jpg'}
+        result={**result,'items':items,'kind':data['kind'],'jobId':row['public_id'],'publishedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'thumbnail':origin+'/thumbnail.jpg'}
         with LOCK:
             self.check_cancelled(key)
             public=self.root/'public'/row['public_id'];public.mkdir(parents=True,exist_ok=True)
@@ -578,7 +579,12 @@ class Engine:
         if name.endswith('.html'):
             slot=int(name.split('.')[0])
             order_url=next((item.get('orderUrl') for item in result['items'] if item.get('price')==slot),'')
-            raw=own_checkout_pricing.public_copy(raw.decode(),slot,order_url).encode()
+            kind=result.get('kind')
+            if kind not in ('wedding','event','memorial') and own_checkout_pricing.OWN_ORDER.search(order_url or ''):
+                with self.db() as db:
+                    job=db.execute("SELECT input FROM jobs WHERE public_id=? AND action='publish'",(key,)).fetchone()
+                kind=json.loads(job['input']).get('kind') if job else None
+            raw=own_checkout_pricing.public_copy(raw.decode(),slot,order_url,kind).encode()
         return 200,('text/html; charset=utf-8' if name.endswith('.html') else 'image/jpeg' if name.endswith('.jpg') else 'image/webp'),raw
 
 
