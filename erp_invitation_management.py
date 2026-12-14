@@ -176,12 +176,44 @@ def confirm_deposit(root,payload):
     return result
 
 
+def receipt_orders(root, start, end, page):
+    """Read only the order and billing fields needed for issuance."""
+    from contextlib import closing
+    orders = []
+    count = 0
+    c = read_db(Path(root) / 'state.sqlite3')
+    if c:
+        with closing(c):
+            tables = {row[0] for row in c.execute(
+                "SELECT name FROM sqlite_master WHERE name IN ('invitation_orders','order_operations')")}
+            if 'invitation_orders' in tables:
+                billing = """CASE WHEN json_valid(i.details)
+                    THEN json_extract(i.details,'$.receipt_request.type') END"""
+                where = f"""substr(i.created,1,10) BETWEEN ? AND ?
+                    AND i.state IN ('paid','bank_pending','cancelled','partial_cancel')
+                    AND {billing} IN ('cash_phone','cash_business','invoice')"""
+                count = c.execute(f"SELECT COUNT(*) FROM invitation_orders i WHERE {where}",
+                                  (start, end)).fetchone()[0]
+                number = ("(SELECT o.order_number FROM order_operations o WHERE replace(o.id,'-','')=i.id LIMIT 1)"
+                          if 'order_operations' in tables else 'NULL')
+                rows = c.execute(f"""SELECT i.*, {number} AS legacy_order_number FROM invitation_orders i
+                    WHERE {where} ORDER BY i.created DESC,i.id DESC LIMIT 50 OFFSET ?""",
+                    (start, end, (page-1)*50))
+                for row in rows:
+                    order = paid_order(row)
+                    orders.append({key:order[key] for key in ('sourceId','legacyOrderNumber','createdAt',
+                        'title','buyer','amount','stateLabel','receiptRequest')})
+    return {'receipts':True,'orders':orders,'products':[],'page':page,'pages':max(1,(count+49)//50),'total':count}
+
+
 def query(worker,root,params):
     today=dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date();start=params.get('from',[(today-dt.timedelta(days=30)).isoformat()])[0];end=params.get('to',[today.isoformat()])[0]
     try:
         a,b=dt.date.fromisoformat(start),dt.date.fromisoformat(end);page=int(params.get('page',['1'])[0])
         if a>b or (b-a).days>366 or not 1<=page<=100:raise ValueError()
     except ValueError:raise ValueError('조회 기간은 1년 이내, 페이지는 1~100으로 입력하세요.')
+    if params.get('receipts',['0'])[0]=='1':
+        return receipt_orders(root,start,end,page)
     edits=order_edits.metadata(root);hidden=[order_edits.source_key(key) for key,row in edits.items() if row['hidden']]
     include_hidden=params.get('includeHidden',['0'])[0]=='1'
     excluded=json.dumps([] if include_hidden else hidden)
