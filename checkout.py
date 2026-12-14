@@ -400,6 +400,10 @@ def render(product, action, can_pay):
             <img class="memorial-frame-photo" src="{escape(memorial['frame'])}" alt="44번 설악산 울산바위 은하수 작품 액자">
             <div class="scroll-paper memorial-scroll-paper">
               <img class="memorial-scroll-base" id="scroll-weight" src="/checkout-art/memorial-rice-10kg-base.webp" alt="원본 은하수 쌀 10kg 근조 족자">
+              <svg class="memorial-weight-preview" id="memorial-weight-preview" viewBox="0 0 45 38" preserveAspectRatio="none" aria-hidden="true" focusable="false" hidden>
+                <rect x="0" y="0" width="45" height="38" fill="#181e36"/>
+                <text x="22.5" y="33" text-anchor="middle" fill="#fff8e5" font-family="Arial, sans-serif" font-size="41" font-weight="700"></text>
+              </svg>
               <p class="memorial-rice-notice sr-only">설치 액자 또는 쌀을 받으시거나, 상주님 명의로 쌀을 기부하실 수 있습니다. 우측 QR로 정보 전달 부탁드리며 발인 후 5일까지 회신 없으시면 쌀을 기부처리합니다.</p>
               <a class="memorial-rice-qr" href="https://form.jotform.com/251220921797458" target="_blank" rel="noopener noreferrer" aria-label="쌀빛 수령 안내 정보 입력"></a>
               <p class="scroll-greeting" id="scroll-greeting"></p>
