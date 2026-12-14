@@ -145,6 +145,11 @@ class Engine:
         erp_invitation_library.register(self,self.checkout_root)
         import erp_invitation_relink_20261209
         erp_invitation_relink_20261209.apply(self.checkout_root,self.origin)
+        import erp_memorial_portrait_refresh
+        try:
+            erp_memorial_portrait_refresh.apply(self)
+        except (OSError, ValueError) as error:
+            print("ERP memorial portrait refresh failed:",type(error).__name__,flush=True)
         for key in recover:self.schedule(key)
 
     def db(self):

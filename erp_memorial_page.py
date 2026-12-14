@@ -66,6 +66,12 @@ def _mourners(value, host):
     return ''.join(rows)
 
 
+def portrait_markup(url):
+    return ('<div class="memorial-portrait with-photo"><div class="portrait-frame">'
+            '<img class="portrait-image" style="object-fit:contain" src="' + escape(url, quote=True)
+            + '" alt="고인 영정사진"></div></div>') if url else ''
+
+
 def page(renderer, v, price, order_url, sample, og, url, preview=False):
     """Render source family details and one explicitly selected public account."""
     from erp_memorial_invitation import clean_mourner_accounts
@@ -89,8 +95,7 @@ def page(renderer, v, price, order_url, sample, og, url, preview=False):
             departure = ' '.join(_text(v.get(k)) for k in ('date', 'time')).strip()
     data = v.get('_portraitData', '')
     portrait_url = data if re.fullmatch(r'data:image/webp;base64,[A-Za-z0-9+/=]+', data) else _url(v.get('portrait'))
-    portrait = ('<div class="memorial-portrait with-photo"><div class="portrait-frame"><img class="portrait-image" src="'
-                + e(portrait_url) + '" alt="고인 영정사진"></div></div>') if portrait_url else ''
+    portrait = portrait_markup(portrait_url)
     header_class = 'obit-header' if portrait else 'obit-header text-only'
     description_text = _text(v.get('deceasedDescription'))
     if name:
