@@ -768,7 +768,7 @@ function updateScroll() {
   layoutSender();
   const selectedKg = choices.map(select => select.selectedOptions[0]?.dataset.kg).find(Boolean);
   if (memorialPreview && memorialWeightPreview) {
-    const kg = /^(10|20|30)$/.test(selectedKg) ? selectedKg : '10';
+    const kg = /^(10|20|30)$$/.test(selectedKg) ? selectedKg : '10';
     const weightLabel = memorialWeightPreview.querySelector('text');
     weightLabel.textContent = kg;
     memorialWeightPreview.toggleAttribute('hidden', kg === '10');
