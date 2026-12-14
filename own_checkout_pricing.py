@@ -42,3 +42,20 @@ def public_copy(text, slot, order_url, kind=None):
         return re.sub(r'(쌀빛그림화환 (?:주문|신청)하기|쌀빛그림화환 안내|화환 안내(?:🌾)?) · (?:99,000|110,000|120,000)원',
                       rf'\g<1> · {current_base(99000, kind):,}원', text)
     return text
+
+
+def public_product_price(text, root, order_url):
+    matched = re.search(r'/i/([a-f0-9]{32})/(93500|99000)/order$', order_url or '')
+    if not matched:
+        return text
+    import checkout
+    product = checkout.read(root, *matched.groups())
+    if not product or not product.get('_salePriceOverride'):
+        return text
+    amount = f"{product['price']:,}원"
+    href = re.escape(order_url)
+    return re.sub(
+        rf"""(<a\b[^>]*\bhref=["']{href}["'][^>]*>)(.*?)(</a>)""",
+        lambda m: m[1] + re.sub(r'(?<!\d)\d{1,3}(?:,\d{3})+원', amount, m[2]) + m[3],
+        text, flags=re.I|re.S,
+    )

@@ -24,6 +24,9 @@ def apply(root,job,price,product,meta=None):
     current=(metadata(root) if meta is None else meta).get(key(job,price)) or {}
     fields=json.loads(current.get('fields') or '{}')
     result={**product,**{name:value for name,value in fields.items() if name in FIELD_LIMITS}}
+    if type(fields.get('price')) is int:
+        result['price']=fields['price']
+        result['_salePriceOverride']=True
     result['_productEditRevision']=current.get('revision',0)
     if current.get('updated_at'):result.update(_productEditedAt=current['updated_at'],_productEditedBy=current.get('updated_by',''))
     return result
@@ -57,7 +60,7 @@ def describe(product_id,product):
     fields={name:str(product.get(name) or '') for name in FIELD_LIMITS}
     revision=product.get('_productEditRevision',0)
     return {'productId':product_id,'revision':revision,'productEditRevision':revision,'price':product['price'],
-            'canEditProduct':True,'fields':fields,**fields,
+            'canEditProduct':True,'canEditPrice':True,'fields':fields,**fields,
             'editedAt':product.get('_productEditedAt',''),'editedBy':product.get('_productEditedBy','')}
 
 def detail(root,product_id):
@@ -68,7 +71,12 @@ def clean_fields(fields):
     if not isinstance(fields,dict) or not fields:raise ValueError('수정할 상품 정보를 입력하세요.')
     cleaned={}
     for name,value in fields.items():
-        if name not in FIELD_LIMITS or not isinstance(value,str) or len(value)>FIELD_LIMITS[name]:raise ValueError('상품명·장소·주소·주문 안내만 수정할 수 있습니다. 가격·상품 번호·결제 정보는 변경할 수 없습니다.')
+        if name=='price':
+            if type(value) is not int or not 1<=value<=10000000:
+                raise ValueError('판매 가격은 1원 이상 1,000만원 이하의 정수로 입력하세요.')
+            cleaned[name]=value
+            continue
+        if name not in FIELD_LIMITS or not isinstance(value,str) or len(value)>FIELD_LIMITS[name]:raise ValueError('상품명·장소·주소·주문 안내만 수정할 수 있습니다. 판매 가격 외 상품 번호와 결제 정보는 수정할 수 없습니다.')
         cleaned[name]=value.strip()
         if name!='orderNotice' and not cleaned[name]:raise ValueError('상품명·장소·주소는 빈칸으로 저장할 수 없습니다.')
     return cleaned

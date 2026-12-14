@@ -54,6 +54,21 @@ class ProductEdits(unittest.TestCase):
         self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;',page);self.assertNotIn('<script>alert(1)</script>',page)
         order=checkout.normalize_order(product,{'consent':'yes','payment_method':'payapp','choice0':'1','choice1':'1','choice2':'1','sender':'가상 보내는분','same_buyer':'yes','buyer_phone':'01000000001'})
         self.assertEqual((order['title'],order['venue'],order['address'],order['amount']),('수정 예식','수정홀','서울 수정로 20',93500))
+    def test_selling_price_updates_public_link_and_new_total(self):
+        before=(self.folder/'93500.order.json').read_bytes()
+        result=edits.update(self.root,self.payload(fields={'price':1000}))
+        self.assertEqual(result['price'],1000)
+        self.assertTrue(result['canEditPrice'])
+        product=checkout.read(self.root,self.job,'93500')
+        self.assertEqual((self.folder/'93500.order.json').read_bytes(),before)
+        self.assertEqual(checkout.read(self.root,self.job,'99000')['price'],99000)
+        order=checkout.normalize_order(product,{'consent':'yes','payment_method':'payapp','choice0':'1','choice1':'1','choice2':'1','sender':'테스트','same_buyer':'yes','buyer_phone':'01000000001'})
+        self.assertEqual(order['amount'],1000)
+        path=f'/i/{self.job}/93500/order'
+        self.assertIn('1,000원',checkout.own_checkout_pricing.public_product_price(f'<a href="{path}">주문하기 · 93,500원</a>',self.root,path))
+        with self.assertRaisesRegex(ValueError,'판매 가격이 변경'):
+            checkout.start_order(None,self.job,'93500',product,{'accepted_price':'93500'},'',{})
+
     def test_legacy_payment_test_price_is_preserved_independently_of_url_branch(self):
         snapshot=self.folder/'93500.order.json';original=json.loads(snapshot.read_text());original['price']=1000;snapshot.write_text(json.dumps(original,ensure_ascii=False))
         before=snapshot.read_bytes();payments=(self.root/'state.sqlite3').read_bytes()

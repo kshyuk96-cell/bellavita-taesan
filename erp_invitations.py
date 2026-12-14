@@ -608,7 +608,7 @@ class Engine:
                 with self.db() as db:
                     job=db.execute("SELECT input FROM jobs WHERE public_id=? AND action='publish'",(key,)).fetchone()
                 kind=json.loads(job['input']).get('kind') if job else None
-            raw=own_checkout_pricing.public_copy(raw.decode(),slot,order_url,kind).encode()
+            raw=own_checkout_pricing.public_product_price(own_checkout_pricing.public_copy(raw.decode(),slot,order_url,kind),self.root,order_url).encode()
         return 200,('text/html; charset=utf-8' if name.endswith('.html') else 'image/jpeg' if name.endswith('.jpg') else 'image/webp'),raw
 
 

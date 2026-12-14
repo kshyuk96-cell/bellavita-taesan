@@ -262,8 +262,9 @@ def read(root, job, price):
         import erp_invitation_product_edits
         # Apply current public memorial rules after the editable text overlay,
         # so an old stored title or legacy recipient choice cannot reappear.
-        product = apply_memorial_rules(erp_invitation_product_edits.apply(root,job,price,product))
-        return own_checkout_pricing.apply(product, price)
+        product = own_checkout_pricing.apply(apply_memorial_rules(product), price)
+        product = erp_invitation_product_edits.apply(root,job,price,product)
+        return apply_memorial_rules(product)
     except FileNotFoundError:
         return None
 
@@ -469,6 +470,7 @@ def render(product, action, can_pay):
     page=Template(TEMPLATE.read_text(encoding='utf-8')).substitute(
         escaped, action=escape(action), groups=''.join(groups), pictures=pictures,
         base=str(product['price']), base_display=f'{product["price"]:,}',
+        accepted_price=product['price'],
         attempt=secrets.token_hex(16),
         button_state='' if can_pay else 'disabled', can_submit='true' if can_pay else 'false',
         detail_section='' if memorial_checkout else PRODUCT_DETAIL_SECTION,
@@ -607,6 +609,8 @@ def payapp_request(config, order_id, order, origin):
 
 
 def start_order(db, job, price, product, fields, origin, config):
+    if product.get('_salePriceOverride') and fields.get('accepted_price') != str(product['price']):
+        raise ValueError('판매 가격이 변경됐습니다. 주문서를 다시 열어 가격을 확인해 주세요.')
     if product.get('_libraryRoot') and not available(product):raise ValueError('이 행사의 판매가 중지되거나 운영 기간이 종료됐어요.')
     attempt = fields.get('attempt', '')
     if not re.fullmatch(r'[a-f0-9]{32}', attempt):
