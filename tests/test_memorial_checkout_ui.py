@@ -164,7 +164,7 @@ class MemorialCheckoutUI(unittest.TestCase):
         values = {'host': '정명천 회장님', 'productPrefix': '정명천 회장님 모친상',
                   'deceasedName': '오금순', 'deathDate': '2026년 11월 19일 15:00 별세'}
         self.assertEqual(memorial_thumbnail_lines(values), [
-            '정명천 상주의 모친', '故 오금순님께서',
+            '정명천 회장님의 모친', '故 오금순님께서',
             '2026년 11월 19일 별세 하셨음을', '삼가 알려드립니다.',
         ])
 

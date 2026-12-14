@@ -18,6 +18,9 @@ def apply(worker):
     if worker.origin != 'https://bellavita-taesan-test.onrender.com':
         return
     root = worker.checkout_root
+    row = library.state(root).get(PUBLICATION)
+    if row and row.get('kind') == 'memorial' and library.status(row)['operating']:
+        library.refresh_thumbnail(worker,root,PUBLICATION,'ERP 부고 공유 이미지 갱신',host_override='14기 김인구 대표님')
     with library.LOCK:
         row = library.state(root).get(PUBLICATION)
         if not row or row.get('kind') != 'memorial' or not library.status(row)['operating']:

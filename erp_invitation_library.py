@@ -328,7 +328,7 @@ def register_external_pair(root,payload,actor):
     return {'id':key,'revision':1,'replayed':False,**status(row)}
 
 
-def refresh_thumbnail(worker,root,key,actor):
+def refresh_thumbnail(worker,root,key,actor,*,host_override=None):
     """Re-render only the managed thumbnail; keep invitation and checkout URLs stable."""
     with LOCK:
         data=state(root);row=data.get(key)
@@ -338,8 +338,13 @@ def refresh_thumbnail(worker,root,key,actor):
         if not job:raise ValueError('발행 원본을 확인할 수 없습니다.')
         source=json.loads(job['input'])
         from erp_invitation_render import thumbnail
-        raw=thumbnail(source['values'],source['kind']);version=hashlib.sha256(raw).hexdigest()[:16]
+        values=source['values']
+        if host_override is not None:
+            values={**values,'host':host_override}
+        raw=thumbnail(values,source['kind']);version=hashlib.sha256(raw).hexdigest()[:16]
         target=(base(root)/row['renderRefresh']['assetPath'] if (row.get('renderRefresh') or {}).get('assetPath') else Path(row['folder']))/'thumbnail.jpg'
+        if row.get('thumbnailVersion')==version and target.is_file():
+            return {'id':key,'revision':row['revision'],'thumbnailVersion':version}
         if target.is_file() and not target.with_name('thumbnail.previous.jpg').exists():target.with_name('thumbnail.previous.jpg').write_bytes(target.read_bytes())
         temp=target.with_name('thumbnail.refresh.tmp');temp.write_bytes(raw);temp.replace(target)
         row['thumbnailVersion']=version;row['revision']+=1;row['updatedAt']=now().isoformat();row['updatedBy']=str(actor)[:160]
