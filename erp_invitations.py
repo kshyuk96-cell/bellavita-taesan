@@ -444,7 +444,9 @@ class Engine:
         self.progress(data.get('requestId',''),5,'두 가격 주문서 생성',prices+' 주문서를 준비하고 있습니다.')
         local_key,items,snapshots=erp_local_checkout.build(self.checkout_root,self.origin,data) if local else ('',erp_manual_blogpay.products(v) if data.get('orderMode')=='blogpay-manual' else self.products(render.product_name(v,kind)),{})
         sample=render.image_bytes(image)
-        hero=render.image_bytes(photos['hero']) if kind=='wedding' else self.memorial_portrait(v.get('portrait')) if kind=='memorial' else b''
+        hero=render.image_bytes(photos['hero']) if kind=='wedding' else b''
+        if kind=='memorial' and v.get('portrait'):
+            hero=self.memorial_portrait(v['portrait'])
         og=render.thumbnail(v,kind)
         hashes={k:hashlib.sha256(render.image_bytes(photo)).hexdigest() for k,photo in photos.items()}
         if kind=='memorial' and hero:hashes['portrait']=hashlib.sha256(hero).hexdigest()
