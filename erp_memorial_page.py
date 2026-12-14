@@ -98,7 +98,10 @@ READABLE_TYPE = """<style id="bv-memorial-readable-type">
 .obituary.classic .deceased .greeting{color:#555c49}
 .obituary.classic .obit-section h3,.obituary.classic .wreath h2{font-size:21px;letter-spacing:0}
 .obituary.classic .funeral-details{grid-template-columns:4em minmax(0,1fr);gap:12px 10px}
-.obituary.classic .mourner-line{gap:8px 12px}
+.obituary.classic .obit-section:has(> .mourner-line){display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:14px;row-gap:7px;align-items:baseline}
+.obituary.classic .obit-section:has(> .mourner-line)>h3{grid-column:1;grid-row:1;margin:0;font-size:18px;line-height:1.6}
+.obituary.classic .mourner-line{grid-column:2;gap:6px 10px;margin:0}
+.obituary.classic .mourner-line>span:empty{display:none}
 .obituary.classic .map-card .btn,.obituary.classic .contact-pill,.obituary.classic .copy,
 .obituary.classic .text-link,.obituary.classic .products .notice{font-size:16px}
 .obituary.classic .contact-pill{color:#465640}
