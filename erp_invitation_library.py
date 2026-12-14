@@ -394,7 +394,9 @@ def refresh_memorial(worker,root,key,actor):
         sample=renderer.image_bytes(image);thumbnail=renderer.thumbnail(values,'memorial')
         thumbnail_version=hashlib.sha256(thumbnail).hexdigest()[:16]
         origin=worker.origin+'/erp/i/'+key
-        documents={str(item['price'])+'.html':erp_memorial_auto.page(renderer,values,item['price'],item['orderUrl'],parts,
+        portrait=worker.memorial_portrait(fresh.get('portrait')) if fresh.get('portrait') else b''
+        display_values={**values,'portrait':'','_portraitData':renderer.data_image(portrait) if portrait else ''}
+        documents={str(item['price'])+'.html':erp_memorial_auto.page(renderer,display_values,item['price'],item['orderUrl'],parts,
                    origin+'/thumbnail.jpg?v='+thumbnail_version,item['url']).encode('utf-8') for item in links}
         assets={'sample.webp':sample,'thumbnail.jpg':thumbnail,
                 'reference-components.json':json.dumps(parts,ensure_ascii=False).encode('utf-8'),

@@ -50,13 +50,15 @@ class MemorialPageTests(unittest.TestCase):
 
     def test_reference_layout_fonts_and_funeral_detail_fields(self):
         output = self.render()
-        for selector in ('obituary classic', 'obit-header', 'obit-section', 'memorial-portrait', 'portrait-frame', 'funeral-details', 'Noto+Sans+KR', 'Noto+Serif+KR'):
+        for selector in ('obituary classic', 'obit-header', 'obit-section', 'funeral-details', 'Noto+Sans+KR', 'Noto+Serif+KR'):
             self.assertIn(selector, output)
         for field in ('deceasedDescription', 'deathDate', 'venue', 'funeralRoom', 'address', 'entrance', 'admission', 'departure', 'burial'):
             self.assertIn(self.values()[field], output)
         self.assertIn('href="tel:01000000001"', output)
         self.assertIn('href="tel:020000000"', output)
-        self.assertIn('백합 추모 디자인', output)
+        self.assertNotIn('백합 추모 디자인', output)
+        self.assertNotIn('class="memorial-portrait', output)
+        self.assertIn('class="obit-header text-only"', output)
         # Kept exactly once for the approved real two-product banner wrapper.
         self.assertEqual(len(re.findall(r'<section class="products">.*?</section>', output, re.S)), 1)
 

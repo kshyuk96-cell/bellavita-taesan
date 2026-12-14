@@ -94,7 +94,35 @@ def account_rows(raw):
   if name and account:result.append({'name':name,'relation':node.get('data-relation',''),'bank':node.get('data-bank',''),'account':account,'holder':node.get('data-holder',''),'phone':node.get('data-phone','')})
  return result
 
-def extract(source,fetcher=None,target_mourner='',account_fetcher=None):
+def portrait_candidates(tree, source):
+ """Rank explicitly labelled portraits before introductory photos."""
+ marker=re.compile(r'영정|고인\s*사진|portrait|deceased[-_ ]?(?:photo|image|img|pic)|funeral[-_ ]?photo',re.I)
+ excluded=re.compile(r'logo|icon|avatar|default|placeholder|no[-_]?image|no[-_]?photo|(?:^|[/_.-])(?:qr|og|share|flower|lily|ribbon|banner)(?:[/_.-]|$)',re.I)
+ ranked=[]
+ for node in tree.xpath('//img|//picture/source|//*[@style and not(self::img)]'):
+  if not _visible(node):continue
+  context=[node,*list(node.iterancestors())[:2]]
+  label=' '.join(item.get(attr,'') for item in context for attr in ('class','id','alt','title','aria-label'))
+  intro=any('intro' in item.get('class','').split() for item in node.iterancestors())
+  urls=[node.get(key,'') for key in ('data-original','data-src','data-lazy-src','data-image','src')]
+  for key in ('data-srcset','srcset'):
+   urls.extend(part.strip().split()[0] for part in reversed(node.get(key,'').split(',')) if part.strip())
+  urls.extend(re.findall(r"""url\(\s*['"]?([^'")]+)""",node.get('style',''),re.I))
+  for raw in urls:
+   raw=raw.strip()
+   if not raw:continue
+   try:
+    candidate=urljoin(source,raw);parsed=urlsplit(candidate)
+    if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password or parsed.fragment or parsed.port not in (None,443):continue
+   except ValueError:continue
+   strong=bool(marker.search(label+' '+parsed.path))
+   if len(candidate)>1000 or excluded.search(parsed.path) or excluded.search(node.get('class','')+' '+node.get('alt','')):continue
+   if strong or (intro and node.tag in ('img','source')):
+    ranked.append((not strong,candidate))
+ return list(dict.fromkeys(candidate for _,candidate in sorted(ranked,key=lambda item:item[0])))
+
+
+def extract(source,fetcher=None,target_mourner='',account_fetcher=None,portrait_check=None):
  from urllib.parse import parse_qs
  urls=list(dict.fromkeys(re.findall(r'https://[^\s<>"\]]+',source)));url=urls[0].rstrip(').,') if len(urls)==1 else '';warnings=[];text=source
  if len(urls)>1:raise ValueError('부고장 링크는 한 개씩 입력하세요.')
@@ -127,10 +155,13 @@ def extract(source,fetcher=None,target_mourner='',account_fetcher=None):
   if addr:public['address']=_text(addr[0])[:250]
   hall=tree.xpath('//*[contains(concat(" ",normalize-space(@class)," ")," map-wrap ")]//a[starts-with(@href,"tel:")]/@href')
   if hall:public['funeralPhone']=hall[0].removeprefix('tel:').strip()[:30]
-  pics=tree.xpath('//section[contains(concat(" ",normalize-space(@class)," ")," intro ")]//img/@src|//img[contains(@class,"deceased") or contains(@class,"portrait")]/@src')
-  if pics:
-   candidate=urljoin(url,pics[0])
-   if candidate.startswith('https://'):public['portrait']=candidate[:1000]
+  candidates=portrait_candidates(tree,url)
+  for candidate in candidates[:3]:
+   if portrait_check is None or portrait_check(candidate):
+    public['portrait']=candidate
+    break
+  if candidates and not public.get('portrait'):
+   warnings.append('원본 영정사진을 불러오지 못해 추모 문구만 표시합니다.')
   for box in tree.xpath('//*[contains(concat(" ",normalize-space(@class)," ")," user-list ")]'):
    numbers=box.xpath('.//a[starts-with(@href,"tel:")]/@href');names=box.xpath('.//*[contains(concat(" ",normalize-space(@class)," ")," name ")]')
    if len(numbers)==1:

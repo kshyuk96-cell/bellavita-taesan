@@ -14,6 +14,23 @@ class Memorial(unittest.TestCase):
   v,w=memorial.extract(SOURCE);self.assertEqual(v['date'],'2099-01-02');self.assertEqual(v['time'],'09:30');self.assertEqual(v['deceasedName'],'가상고인');self.assertEqual(v['funeralRoom'],'2층 201호');self.assertEqual(bridge.missing('memorial',bridge.clean_values(v)),['productPrefix'])
   v,w=memorial.extract('https://example.org/obituary/test',lambda _:(_ for _ in ()).throw(ValueError('서버 응답 503')));self.assertEqual(v['deceasedName'],'');self.assertTrue(any('503' in x for x in w))
   v,w=memorial.extract('<div>고인</div><p>가상고인</p><div>발인</div><p>2099-01-02 09:30</p>');self.assertEqual(v['deceasedName'],'가상고인')
+ def test_portrait_falls_back_to_a_readable_lazy_image(self):
+  source='https://example.org/obituary/test'
+  raw="""<section class="intro"><img src="/logo.png">
+  <img class="portrait" hidden src="/hidden.jpg">
+  <img class="portrait" data-src="/broken.jpg" src="/placeholder.jpg">
+  <picture class="portrait"><source srcset="/small.jpg 100w, /large.jpg 600w"></picture>
+  </section>"""
+  tried=[]
+  def check(url):
+   tried.append(url)
+   return url.endswith('/large.jpg')
+  values,_=memorial.extract(source,lambda _:raw,portrait_check=check)
+  self.assertEqual(values['portrait'],'https://example.org/large.jpg')
+  self.assertEqual(tried,['https://example.org/broken.jpg','https://example.org/large.jpg'])
+  values,warnings=memorial.extract(source,lambda _:raw,portrait_check=lambda _:False)
+  self.assertFalse(values.get('portrait'))
+  self.assertTrue(any('추모 문구만' in item for item in warnings))
  def test_funeral_page_banner_and_messages_have_no_wedding_or_celebration(self):
   v,_=memorial.extract(SOURCE);image,boxes=renderer.composite(v,'memorial',{});self.assertEqual(image.size,(1200,760));self.assertTrue(boxes)
   page=renderer.page(v,'memorial',93500,'https://example.org/i/'+'a'*32+'/93500/order','https://example.org/sample.webp','','https://example.org/thumb.jpg','https://example.org/page')

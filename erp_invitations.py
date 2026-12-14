@@ -284,12 +284,24 @@ class Engine:
             return decode_image(Path(row['path']).read_bytes())
         return download_image(value)
 
+    def memorial_portrait(self, url):
+        if not url:
+            return b''
+        try:
+            image=self.image(url)
+            if min(image.size)<80:
+                return b''
+            image.thumbnail((760, 1000))
+            return render.image_bytes(image)
+        except (ValueError,OSError):
+            return b''
+
     def parse(self,data):
         self.progress(data.get('requestId',''),1,'원본 청첩장 읽기','공개 링크의 행사 정보와 사진 목록을 읽고 있습니다.')
         if data['kind']=='memorial':
             import sys
             manual=data.get('values') or {};target=manual.get('host') or manual.get('productPrefix') or ''
-            v,warnings_out=erp_memorial_invitation.extract(data['source'],lambda url:erp_memorial_invitation.fetch_source(url,sys.modules[__name__]),target_mourner=target,account_fetcher=lambda url,fields:erp_memorial_invitation.fetch_source(url,sys.modules[__name__],method='POST',data=fields))
+            v,warnings_out=erp_memorial_invitation.extract(data['source'],lambda url:erp_memorial_invitation.fetch_source(url,sys.modules[__name__]),target_mourner=target,account_fetcher=lambda url,fields:erp_memorial_invitation.fetch_source(url,sys.modules[__name__],method='POST',data=fields),portrait_check=self.memorial_portrait)
             for key in ('host','productPrefix'):
                 if isinstance(manual.get(key),str) and manual[key].strip():v[key]=manual[key].strip()
             if not manual.get('host') and manual.get('productPrefix'):v['host']=erp_memorial_invitation.normalize_mourner_name(target)
@@ -432,9 +444,10 @@ class Engine:
         self.progress(data.get('requestId',''),5,'두 가격 주문서 생성',prices+' 주문서를 준비하고 있습니다.')
         local_key,items,snapshots=erp_local_checkout.build(self.checkout_root,self.origin,data) if local else ('',erp_manual_blogpay.products(v) if data.get('orderMode')=='blogpay-manual' else self.products(render.product_name(v,kind)),{})
         sample=render.image_bytes(image)
-        hero=render.image_bytes(photos['hero']) if kind=='wedding' else b''
+        hero=render.image_bytes(photos['hero']) if kind=='wedding' else self.memorial_portrait(v.get('portrait')) if kind=='memorial' else b''
         og=render.thumbnail(v,kind)
         hashes={k:hashlib.sha256(render.image_bytes(photo)).hexdigest() for k,photo in photos.items()}
+        if kind=='memorial' and hero:hashes['portrait']=hashlib.sha256(hero).hexdigest()
         fingerprint=digest({'values':v,'kind':kind,'items':items,'images':hashes,'orderMode':data.get('orderMode'),**({'renderVersion':getattr(erp_invitation_auto,'RENDER_VERSION','wedding-rules-v2')} if kind=='wedding' else {'renderVersion':erp_memorial_auto.RENDER_VERSION} if kind=='memorial' else {}),**({'orderMode':'invitation-checkout','products':snapshots} if local else {})})
         warnings_out=[]
         if len(set(hashes.values()))<len(hashes):warnings_out.append('원본이 부족한 제작 위치는 같은 커플 사진을 역할별 안전 크롭으로 사용했습니다.')
@@ -487,11 +500,14 @@ class Engine:
         if not safe_https(self.origin):raise ValueError('고객용 공개 HTTPS 주소를 확인하세요.')
         self.progress(key,6,'초대장 발행','두 가격의 초대장·썸네일·주문 링크를 저장하고 있습니다.')
         origin=self.origin+'/erp/i/'+row['public_id'];documents={};items=[]
+        values=data['values']
+        if data['kind']=='memorial':
+            values={**values,'portrait':origin+'/hero.webp' if assets['hero.webp'] else ''}
         for item in result['items']:
             self.check_cancelled(key)
             price=item['price'];url=origin+f'/{price}.html'
             amount=own_checkout_pricing.current_base(price,data['kind']) if data.get('orderMode')=='invitation-checkout' else price
-            documents[f'{price}.html']=render.page(data['values'],data['kind'],amount,item['orderUrl'],json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else origin+'/sample.webp',origin+'/hero.webp' if assets['hero.webp'] else '',origin+'/thumbnail.jpg',url)
+            documents[f'{price}.html']=render.page(values,data['kind'],amount,item['orderUrl'],json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else origin+'/sample.webp',origin+'/hero.webp' if assets['hero.webp'] else '',origin+'/thumbnail.jpg',url)
             items.append({**item,'url':url,'message':render.message(data['values'],data['kind'],amount,url)})
         result={**result,'items':items,'kind':data['kind'],'jobId':row['public_id'],'publishedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'thumbnail':origin+'/thumbnail.jpg'}
         with LOCK:
@@ -532,6 +548,7 @@ class Engine:
                             if raw:(folder/name).write_bytes(raw)
                     if action=='preview':
                         v=data['values'];sample=render.data_image(assets['sample.webp']);hero=render.data_image(assets['hero.webp']) if assets['hero.webp'] else ''
+                        if data['kind']=='memorial':v={**v,'portrait':'','_portraitData':hero}
                         page=render.page(v,data['kind'],93500,'#',json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else sample,hero,render.data_image(assets['thumbnail.jpg'],'image/jpeg'),'about:blank',preview=True)
                         with LOCK:
                             self.check_cancelled(key)

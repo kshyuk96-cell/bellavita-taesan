@@ -8,7 +8,6 @@ from html import escape
 import re
 from urllib.parse import quote, urlsplit
 
-LILY = '''<div class="memorial-art" role="img" aria-label="영정사진 대신 표시되는 백합 추모 디자인"><svg viewBox="0 0 180 220" fill="none" aria-hidden="true"><ellipse cx="90" cy="108" rx="66" ry="88" stroke="currentColor" stroke-width=".55" opacity=".45"/><path d="M90 177c-5-32-4-56 2-83M89 152c-25 2-38-9-43-25 17 1 32 8 43 25ZM90 141c25-6 39-20 40-36-20 6-32 18-40 36Z" stroke="currentColor" stroke-width="1.2"/><path d="M94 104c-26-4-38-20-34-43 17 6 31 20 34 43ZM94 104c21-10 29-29 20-49-14 12-21 28-20 49ZM94 104c-15-20-15-39 1-54 12 18 12 36-1 54ZM94 104c-22 8-38 4-45-11 16-6 31-3 45 11ZM94 104c23 4 38-2 42-18-17-2-31 4-42 18Z" fill="currentColor" fill-opacity=".045" stroke="currentColor" stroke-width="1.1"/><path d="m94 104-3-21m3 21 11-20m-11 20-16-15" stroke="currentColor" stroke-width=".8"/><circle cx="91" cy="81" r="2" fill="currentColor"/><circle cx="106" cy="82" r="2" fill="currentColor"/><circle cx="76" cy="88" r="2" fill="currentColor"/><path d="M66 183h48M74 189h32" stroke="currentColor" stroke-width=".6"/></svg><span>소중한 기억을 담아</span></div>'''
 
 
 def _text(value):
@@ -88,9 +87,11 @@ def page(renderer, v, price, order_url, sample, og, url, preview=False):
             departure = ' '.join(x for x in (date, clock) if x)
         except (AttributeError, TypeError, ValueError, KeyError):
             departure = ' '.join(_text(v.get(k)) for k in ('date', 'time')).strip()
-    portrait_url = _url(v.get('portrait'))
-    portrait = ('<img class="portrait-image" src="' + e(portrait_url) + '" alt="고인 영정사진" style="object-position:50% 35%">') if portrait_url else LILY
-    portrait = '<div class="memorial-portrait ' + ('with-photo' if portrait_url else 'without-photo') + '"><div class="portrait-frame">' + portrait + '</div></div>'
+    data = v.get('_portraitData', '')
+    portrait_url = data if re.fullmatch(r'data:image/webp;base64,[A-Za-z0-9+/=]+', data) else _url(v.get('portrait'))
+    portrait = ('<div class="memorial-portrait with-photo"><div class="portrait-frame"><img class="portrait-image" src="'
+                + e(portrait_url) + '" alt="고인 영정사진"></div></div>') if portrait_url else ''
+    header_class = 'obit-header' if portrait else 'obit-header text-only'
     description_text = _text(v.get('deceasedDescription'))
     if name:
         description_text = re.sub(r'^(?:故\s*)?' + re.escape(name) + r'(?:\s*님)?\s*', '', description_text)
@@ -124,7 +125,7 @@ def page(renderer, v, price, order_url, sample, og, url, preview=False):
     products = '<section class="products"><h2>쌀빛그림화환</h2><p>조문의 마음을 쌀빛그림화환으로 전해 주세요.</p>' + product_photo + action + '<p class="notice">발인 시각은 배송 시각이 아닙니다. 실제 배송 일시와 빈소는 주문 접수 후 확인합니다.</p></section>'
     public_url = _url(url)
     share = '<div class="obit-share">' + _copy_button(public_url, '부고 링크 복사') + '<span class="copy-status" role="status" aria-live="polite"></span></div>' if public_url else '<div class="obit-share"><span class="copy-status" role="status" aria-live="polite"></span></div>'
-    body = ('<p class="preview-notice">미리보기 · 결제 연결 비활성</p>' if preview else '') + '<header class="obit-header"><div class="obit-home">' + e(venue or '부고 안내') + '</div><p class="eyebrow">IN LOVING MEMORY</p>' + portrait + '<h1>삼가 고인의 명복을 빕니다</h1></header><section class="deceased"><span>故</span><h2>' + e(name) + description + '</h2>' + death + '<p class="greeting">' + e(greeting) + '</p></section>' + family + '<section class="obit-section"><h3>장례 안내</h3><dl class="funeral-details">' + funeral + '</dl></section>' + directions + account_section + source + share + '<footer class="obit-footer">Bellavita<small>마음을 정성껏 전합니다</small></footer>' + products
+    body = ('<p class="preview-notice">미리보기 · 결제 연결 비활성</p>' if preview else '') + '<header class="' + header_class + '"><div class="obit-home">' + e(venue or '부고 안내') + '</div>' + ('<p class="eyebrow">IN LOVING MEMORY</p>' if portrait else '') + portrait + '<h1>삼가 고인의 명복을 빕니다</h1></header><section class="deceased"><span>故</span><h2>' + e(name) + description + '</h2>' + death + '<p class="greeting">' + e(greeting) + '</p></section>' + family + '<section class="obit-section"><h3>장례 안내</h3><dl class="funeral-details">' + funeral + '</dl></section>' + directions + account_section + source + share + '<footer class="obit-footer">Bellavita<small>마음을 정성껏 전합니다</small></footer>' + products
     return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + e(title) + '</title><meta property="og:title" content="' + e(title) + '"><meta property="og:image" content="' + e(_url(og)) + '"><meta property="og:url" content="' + e(public_url) + '"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Noto+Serif+KR:wght@400;500;600;700&amp;display=swap"><style>' + CSS + '</style></head><body><main class="public-page"><article class="obituary classic">' + body + '</article></main><script>document.addEventListener("click",async function(event){const button=event.target.closest("button[data-copy]");if(!button)return;const status=document.querySelector(".copy-status");try{await navigator.clipboard.writeText(button.dataset.copy);if(status)status.textContent="복사했습니다.";}catch(error){if(status)status.textContent="복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.";}});</script></body></html>'
 
 CSS = """
@@ -424,9 +425,10 @@ CSS = """
   display: block;
   width: 100%;
   aspect-ratio: 3/4;
-  object-fit: cover;
-  object-position: center 30%;
+  object-fit: contain;
 }
+.obit-header.text-only {padding: 22px 24px 24px}
+.obit-header.text-only .obit-home {margin-bottom: 12px}
 .memorial-art {
   aspect-ratio: 3/4;
   background: radial-gradient(ellipse at 50% 40%, #fffefb, #f0eee3);
