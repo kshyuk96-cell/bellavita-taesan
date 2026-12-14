@@ -80,10 +80,43 @@ COMPACT_HEADER = """<style id="bv-memorial-compact-header">
 </style>"""
 
 
+READABLE_TYPE = """<style id="bv-memorial-readable-type">
+.obituary.classic{font-size:18px;line-height:1.6}
+.obituary.classic .obit-header .eyebrow{font-size:13px;color:#555c49}
+.obituary.classic .obit-header h1{font-size:clamp(23px,6vw,27px);overflow-wrap:anywhere}
+.obituary.classic .deceased h2{font-size:clamp(30px,8vw,36px)}
+.obituary.classic .deceased h2 small,.obituary.classic .deceased>p:not(.greeting),
+.obituary.classic .deceased>span,.obituary.classic .mourner-line>span,
+.obituary.classic .funeral-details dt,.obituary.classic .obit-section>.muted,
+.obituary.classic .map-card p,.obituary.classic .account summary>span,
+.obituary.classic .account>div,.obituary.classic .obit-notice,
+.obituary.classic .obit-footer small,.obituary.classic .copy-status{font-size:16px;color:#555c49}
+.obituary.classic .deceased .greeting,.obituary.classic .mourner-line>strong,
+.obituary.classic .funeral-details,.obituary.classic .funeral-details strong,
+.obituary.classic .obit-section>strong,.obituary.classic .account,
+.obituary.classic .account>p,.obituary.classic .wreath-letter{font-size:18px;line-height:1.6}
+.obituary.classic .deceased .greeting{color:#555c49}
+.obituary.classic .obit-section h3,.obituary.classic .wreath h2{font-size:21px;letter-spacing:0}
+.obituary.classic .funeral-details{grid-template-columns:4em minmax(0,1fr);gap:12px 10px}
+.obituary.classic .mourner-line{gap:8px 12px}
+.obituary.classic .map-card .btn,.obituary.classic .contact-pill,.obituary.classic .copy,
+.obituary.classic .text-link,.obituary.classic .products .notice{font-size:16px}
+.obituary.classic .contact-pill{color:#465640}
+.obituary.classic .obit-footer,.obituary.classic .order-action{font-size:18px}
+</style>"""
+
+
 def compact_header(document):
-    if 'class="obituary classic"' not in document or 'id="bv-memorial-compact-header"' in document:
+    if 'class="obituary classic"' not in document:
         return document
-    return document.replace('</head>', COMPACT_HEADER + '</head>', 1)
+    document = re.sub(r'(<header class="obit-header(?: text-only)?">)<div class="obit-home">[^<]*</div>',
+                      r'\1', document, count=1)
+    styles = ''
+    if 'id="bv-memorial-compact-header"' not in document:
+        styles += COMPACT_HEADER
+    if 'id="bv-memorial-readable-type"' not in document:
+        styles += READABLE_TYPE
+    return document.replace('</head>', styles + '</head>', 1)
 
 
 def portrait_markup(url):
@@ -150,8 +183,8 @@ def page(renderer, v, price, order_url, sample, og, url, preview=False):
     products = '<section class="products"><h2>쌀빛그림화환</h2><p>조문의 마음을 쌀빛그림화환으로 전해 주세요.</p>' + product_photo + action + '<p class="notice">발인 시각은 배송 시각이 아닙니다. 실제 배송 일시와 빈소는 주문 접수 후 확인합니다.</p></section>'
     public_url = _url(url)
     share = '<div class="obit-share">' + _copy_button(public_url, '부고 링크 복사') + '<span class="copy-status" role="status" aria-live="polite"></span></div>' if public_url else '<div class="obit-share"><span class="copy-status" role="status" aria-live="polite"></span></div>'
-    body = ('<p class="preview-notice">미리보기 · 결제 연결 비활성</p>' if preview else '') + '<header class="' + header_class + '"><div class="obit-home">' + e(venue or '부고 안내') + '</div>' + ('<p class="eyebrow">IN LOVING MEMORY</p>' if portrait else '') + portrait + '<h1>삼가 고인의 명복을 빕니다</h1></header><section class="deceased"><span>故</span><h2>' + e(name) + description + '</h2>' + death + '<p class="greeting">' + e(greeting) + '</p></section>' + family + '<section class="obit-section"><h3>장례 안내</h3><dl class="funeral-details">' + funeral + '</dl></section>' + directions + account_section + source + share + '<footer class="obit-footer">Bellavita<small>마음을 정성껏 전합니다</small></footer>' + products
-    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + e(title) + '</title><meta property="og:title" content="' + e(title) + '"><meta property="og:image" content="' + e(_url(og)) + '"><meta property="og:url" content="' + e(public_url) + '"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Noto+Serif+KR:wght@400;500;600;700&amp;display=swap"><style>' + CSS + '</style>' + COMPACT_HEADER + '</head><body><main class="public-page"><article class="obituary classic">' + body + '</article></main><script>document.addEventListener("click",async function(event){const button=event.target.closest("button[data-copy]");if(!button)return;const status=document.querySelector(".copy-status");try{await navigator.clipboard.writeText(button.dataset.copy);if(status)status.textContent="복사했습니다.";}catch(error){if(status)status.textContent="복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.";}});</script></body></html>'
+    body = ('<p class="preview-notice">미리보기 · 결제 연결 비활성</p>' if preview else '') + '<header class="' + header_class + '">' + ('<p class="eyebrow">IN LOVING MEMORY</p>' if portrait else '') + portrait + '<h1>삼가 고인의 명복을 빕니다</h1></header><section class="deceased"><span>故</span><h2>' + e(name) + description + '</h2>' + death + '<p class="greeting">' + e(greeting) + '</p></section>' + family + '<section class="obit-section"><h3>장례 안내</h3><dl class="funeral-details">' + funeral + '</dl></section>' + directions + account_section + source + share + '<footer class="obit-footer">Bellavita<small>마음을 정성껏 전합니다</small></footer>' + products
+    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + e(title) + '</title><meta property="og:title" content="' + e(title) + '"><meta property="og:image" content="' + e(_url(og)) + '"><meta property="og:url" content="' + e(public_url) + '"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Noto+Serif+KR:wght@400;500;600;700&amp;display=swap"><style>' + CSS + '</style>' + COMPACT_HEADER + READABLE_TYPE + '</head><body><main class="public-page"><article class="obituary classic">' + body + '</article></main><script>document.addEventListener("click",async function(event){const button=event.target.closest("button[data-copy]");if(!button)return;const status=document.querySelector(".copy-status");try{await navigator.clipboard.writeText(button.dataset.copy);if(status)status.textContent="복사했습니다.";}catch(error){if(status)status.textContent="복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.";}});</script></body></html>'
 
 CSS = """
 
