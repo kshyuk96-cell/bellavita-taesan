@@ -66,6 +66,26 @@ def _mourners(value, host):
     return ''.join(rows)
 
 
+COMPACT_HEADER = """<style id="bv-memorial-compact-header">
+.obituary.classic .obit-header{padding:16px 22px 12px}
+.obituary.classic .obit-home{margin:0 0 10px}
+.obituary.classic .obit-header .eyebrow{margin:0 0 10px}
+.obituary.classic .memorial-portrait{width:clamp(106px,28vw,132px);margin:0 auto 12px}
+.obituary.classic .portrait-frame{padding:5px}
+.obituary.classic .obit-header h1{margin:0;font-size:clamp(18px,4.5vw,22px);line-height:1.45}
+.obituary.classic .deceased{padding:12px 24px 16px}
+.obituary.classic .deceased h2{margin:3px 0 5px;font-size:clamp(24px,6vw,29px)}
+.obituary.classic .deceased .greeting{margin:8px 0 0;line-height:1.65}
+.obituary.classic .memorial-portrait.without-photo{display:none}
+</style>"""
+
+
+def compact_header(document):
+    if 'class="obituary classic"' not in document or 'id="bv-memorial-compact-header"' in document:
+        return document
+    return document.replace('</head>', COMPACT_HEADER + '</head>', 1)
+
+
 def portrait_markup(url):
     return ('<div class="memorial-portrait with-photo"><div class="portrait-frame">'
             '<img class="portrait-image" style="object-fit:contain" src="' + escape(url, quote=True)
@@ -131,7 +151,7 @@ def page(renderer, v, price, order_url, sample, og, url, preview=False):
     public_url = _url(url)
     share = '<div class="obit-share">' + _copy_button(public_url, '부고 링크 복사') + '<span class="copy-status" role="status" aria-live="polite"></span></div>' if public_url else '<div class="obit-share"><span class="copy-status" role="status" aria-live="polite"></span></div>'
     body = ('<p class="preview-notice">미리보기 · 결제 연결 비활성</p>' if preview else '') + '<header class="' + header_class + '"><div class="obit-home">' + e(venue or '부고 안내') + '</div>' + ('<p class="eyebrow">IN LOVING MEMORY</p>' if portrait else '') + portrait + '<h1>삼가 고인의 명복을 빕니다</h1></header><section class="deceased"><span>故</span><h2>' + e(name) + description + '</h2>' + death + '<p class="greeting">' + e(greeting) + '</p></section>' + family + '<section class="obit-section"><h3>장례 안내</h3><dl class="funeral-details">' + funeral + '</dl></section>' + directions + account_section + source + share + '<footer class="obit-footer">Bellavita<small>마음을 정성껏 전합니다</small></footer>' + products
-    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + e(title) + '</title><meta property="og:title" content="' + e(title) + '"><meta property="og:image" content="' + e(_url(og)) + '"><meta property="og:url" content="' + e(public_url) + '"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Noto+Serif+KR:wght@400;500;600;700&amp;display=swap"><style>' + CSS + '</style></head><body><main class="public-page"><article class="obituary classic">' + body + '</article></main><script>document.addEventListener("click",async function(event){const button=event.target.closest("button[data-copy]");if(!button)return;const status=document.querySelector(".copy-status");try{await navigator.clipboard.writeText(button.dataset.copy);if(status)status.textContent="복사했습니다.";}catch(error){if(status)status.textContent="복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.";}});</script></body></html>'
+    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + e(title) + '</title><meta property="og:title" content="' + e(title) + '"><meta property="og:image" content="' + e(_url(og)) + '"><meta property="og:url" content="' + e(public_url) + '"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Noto+Serif+KR:wght@400;500;600;700&amp;display=swap"><style>' + CSS + '</style>' + COMPACT_HEADER + '</head><body><main class="public-page"><article class="obituary classic">' + body + '</article></main><script>document.addEventListener("click",async function(event){const button=event.target.closest("button[data-copy]");if(!button)return;const status=document.querySelector(".copy-status");try{await navigator.clipboard.writeText(button.dataset.copy);if(status)status.textContent="복사했습니다.";}catch(error){if(status)status.textContent="복사하지 못했습니다. 내용을 길게 눌러 복사해 주세요.";}});</script></body></html>'
 
 CSS = """
 

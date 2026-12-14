@@ -628,8 +628,11 @@ def decorate_public_invitation(status, mime, raw):
         document = raw.decode('utf-8')
     except UnicodeDecodeError:
         return raw
+    if 'class="obituary classic"' in document:
+        import erp_memorial_page
+        document=erp_memorial_page.compact_header(document)
     if not re.search(r'<(?:a|section|div)\b[^>]*\bclass=["\'](?:[^"\']*\s)?(?:wreath-promotion|shop|products)(?:\s[^"\']*)?["\']', document):
-        return raw
+        return document.encode('utf-8')
     return render.add_rice_gift_dock(document).encode('utf-8')
 
 
