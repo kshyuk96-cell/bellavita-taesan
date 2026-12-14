@@ -124,7 +124,38 @@ def enabled():
     return os.getenv('INVITATION_CHECKOUT_ENABLED') == '1'
 
 
+PAYMENT_TEST_JOB = '0dc249bfdcef4af68e7b52016ebf89c2'
+PAYMENT_TEST_SOURCE = '7f494a310ca9371914b8863b45732bd5'
+PAYMENT_TEST_CUTOFF = '2026-12-31T23:59:00+09:00'
+
+
+def payment_test_enabled(job):
+    return (job == PAYMENT_TEST_JOB
+            and os.getenv('RENDER_SERVICE_ID') == 'srv-dbqjqm5bedkc73drfkc0'
+            and os.getenv('TAESAN_PUBLIC_URL', '').rstrip('/') == 'https://bellavita-taesan-test.onrender.com')
+
+
+def payment_test_copy(root):
+    source = read(root, PAYMENT_TEST_SOURCE, '93500')
+    if not source:
+        return None
+    groups = []
+    for group in source['groups']:
+        choices = {key: value for key, value in group['choices'].items() if value.get('amount') == 0}
+        if not choices:
+            return None
+        groups.append({**group, 'choices': choices})
+    return {
+        **source, '_libraryKey': PAYMENT_TEST_JOB, '_paymentTest': True,
+        'number': '202612140001000', 'title': '[결제 테스트] ' + source['title'],
+        'price': 1000, 'groups': groups, 'source': 'payment-test',
+        'event_time': PAYMENT_TEST_CUTOFF, 'date': PAYMENT_TEST_CUTOFF[:10], 'clock': '23:59',
+    }
+
+
 def payment_enabled(job):
+    if job == PAYMENT_TEST_JOB:
+        return payment_test_enabled(job)
     if os.getenv('INVITATION_LOCAL_CHECKOUT_ENABLED')=='1':
         root=Path(os.getenv('TAESAN_DATA','taesan-data')).resolve()
         product=read(root,job,'93500')
@@ -217,6 +248,8 @@ def parse_product(tree, row, url, shop):
 
 
 def read(root, job, price):
+    if job == PAYMENT_TEST_JOB:
+        return payment_test_copy(root) if price == '93500' and payment_test_enabled(job) else None
     try:
         product=json.loads((root / 'invitations' / job / f'{price}.order.json').read_text(encoding='utf-8'))
         if product.get('localCheckout'):
@@ -236,6 +269,8 @@ def read(root, job, price):
 
 
 def available(product):
+    if product.get('_paymentTest') is True:
+        return payment_test_enabled(product.get('_libraryKey')) and dt.datetime.now(SEOUL) < dt.datetime.fromisoformat(PAYMENT_TEST_CUTOFF)
     import erp_invitation_library as library
     gate=library.product_status(Path(product.get('_libraryRoot') or os.getenv('TAESAN_DATA','taesan-data')),product)
     if gate is not None:return gate['operating'] and not gate['salesStopped']
