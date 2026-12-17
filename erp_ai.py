@@ -29,6 +29,9 @@ def event_scene_upload(raw):
     return b''.join(parts),'multipart/form-data; boundary='+boundary
 
 def dispatch(handler,method,path):
+    if path=='/erp/ai/correction-local-geometry':
+        from erp_correction_local_geometry import dispatch_local_geometry
+        return dispatch_local_geometry(handler,method,path)
     routes={'/erp/ai/correction-review':'responses','/erp/ai/responses':'responses','/erp/ai/audio/transcriptions':'audio/transcriptions',
             '/erp/ai/images/edits':'images/edits'}
     if path not in routes and path!='/erp/ai/correction-model-readiness':return False
