@@ -1572,5 +1572,7 @@ if __name__ == '__main__':
     owner_alerts.start(db)
     start_order_queue()
     sendon_order_queue.start(db)
+    import erp_correction_pulse
+    erp_correction_pulse.start()
     ThreadingHTTPServer((os.getenv('TAESAN_BIND', '127.0.0.1'), int(os.getenv('PORT', '8080'))),
                         Handler).serve_forever()
