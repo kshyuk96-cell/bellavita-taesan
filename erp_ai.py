@@ -30,10 +30,31 @@ def event_scene_upload(raw):
 def dispatch(handler,method,path):
     routes={'/erp/ai/responses':'responses','/erp/ai/audio/transcriptions':'audio/transcriptions',
             '/erp/ai/images/edits':'images/edits'}
-    if path not in routes:return False
-    if method!='POST':handler.send_json({'error':'Method not allowed'},405);return True
+    if path not in routes and path!='/erp/ai/correction-model-readiness':return False
+    if path=='/erp/ai/correction-model-readiness' and method!='GET':handler.send_json({'error':'Method not allowed'},405);return True
+    if path!='/erp/ai/correction-model-readiness' and method!='POST':handler.send_json({'error':'Method not allowed'},405);return True
     key=os.getenv('OPENAI_API_KEY','').strip()
     if not key:handler.send_json({'error':'기존 AI 키 연결을 확인하세요.'},503);return True
+    if path=='/erp/ai/correction-model-readiness':
+        if method!='GET':handler.send_json({'error':'Method not allowed'},405);return True
+        configured=os.getenv('TAESAN_MODEL','').strip()
+        if not configured or len(configured)>120:
+            handler.send_json({'ready':False,'status':'missing-configured-model'},200);return True
+        allowed=('gpt-6.3-astra','gpt-6.2-astra','gpt-6-astra','gpt-6.1-terra','gpt-4.1')
+        try:
+            check=Request('https://api.openai.com/v1/models',headers={'Authorization':'Bearer '+key,'Accept':'application/json'},method='GET')
+            with urlopen(check,timeout=8) as response:
+                b=response.read(1048577)
+            if len(b)>1048576:raise ValueError('catalog limit')
+            data=json.loads(b)
+            found={v.get('id') for v in data.get('data',[]) if isinstance(v,dict)}
+            handler.send_json({'ready':configured in found,'status':'catalog-read','configuredListed':configured in found,
+                               'visionCandidates':[m for m in allowed if m in found]},200)
+        except HTTPError as err:
+            handler.send_json({'ready':False,'status':'catalog-denied','upstreamStatus':err.code if err.code in (401,403,404,429) else 502},200)
+        except (OSError,ValueError,TypeError,AttributeError):
+            handler.send_json({'ready':False,'status':'catalog-unavailable'},200)
+        return True
     if not ACTIVE.acquire(blocking=False):handler.send_json({'error':'AI 요청이 겹쳤습니다. 잠시 후 다시 요청하세요.'},429);return True
     try:
         size=int(handler.headers.get('Content-Length','0'))
