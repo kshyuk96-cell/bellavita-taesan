@@ -1,5 +1,6 @@
 """Restricted ERP gateway using this service's existing OpenAI key. Never returns credentials."""
 import base64
+import hmac
 import json
 import os
 import threading
@@ -28,7 +29,7 @@ def event_scene_upload(raw):
     return b''.join(parts),'multipart/form-data; boundary='+boundary
 
 def dispatch(handler,method,path):
-    routes={'/erp/ai/responses':'responses','/erp/ai/audio/transcriptions':'audio/transcriptions',
+    routes={'/erp/ai/correction-review':'responses','/erp/ai/responses':'responses','/erp/ai/audio/transcriptions':'audio/transcriptions',
             '/erp/ai/images/edits':'images/edits'}
     if path not in routes and path!='/erp/ai/correction-model-readiness':return False
     if path=='/erp/ai/correction-model-readiness' and method!='GET':handler.send_json({'error':'Method not allowed'},405);return True
@@ -62,7 +63,7 @@ def dispatch(handler,method,path):
         raw=handler.rfile.read(size);mime=handler.headers.get('Content-Type','')
         upstream_path=routes[path]
         event_scene=path.endswith('/images/edits')
-        if path.endswith('/responses'):
+        if path.endswith('/responses') or path=='/erp/ai/correction-review':
             data=json.loads(raw)
             if isinstance(data,dict) and set(data)=={'event_scene'}:
                 if size>3*1024*1024:raise ValueError()
@@ -73,6 +74,26 @@ def dispatch(handler,method,path):
                 if not isinstance(data,dict) or data.get('stream') or data.get('tools') or data.get('previous_response_id'):raise ValueError()
                 if type(data.get('max_output_tokens')) is not int or not 1<=data['max_output_tokens']<=3000:raise ValueError()
                 configured=os.getenv('TAESAN_MODEL','')
+                if path=='/erp/ai/correction-review':
+                    approval=os.getenv('ERP_CORRECTION_REVIEW_TOKEN','')
+                    if len(approval)<32 or not hmac.compare_digest(handler.headers.get('X-Correction-Authorization',''), 'Bearer '+approval):
+                        handler.send_json({'error':'correction-review-not-authorized'},403);return True
+                    configured=os.getenv('ERP_CORRECTION_REVIEW_MODEL','').strip()
+                    if configured not in ('gpt-6.3-astra','gpt-6.2-astra','gpt-6-astra','gpt-6.1-terra','gpt-4.1'):
+                        handler.send_json({'error':'correction-review-not-configured'},503);return True
+                    if size>3145728 or not isinstance(data.get('max_output_tokens'),int) or not 0<data['max_output_tokens']<=2200:
+                        raise ValueError()
+                    if not isinstance(data.get('input'),list) or len(data['input'])!=1:
+                        raise ValueError()
+                    content=data['input'][0].get('content') if isinstance(data['input'][0],dict) else None
+                    if not isinstance(content,list) or not 1<=len(content)<=11:
+                        raise ValueError()
+                    for part in content:
+                        if not isinstance(part,dict) or part.get('type') not in ('input_text','input_image'):
+                            raise ValueError()
+                        if part['type']=='input_image' and (not isinstance(part.get('image_url'),str) or
+                            not part['image_url'].startswith(('data:image/png;base64,','data:image/jpeg;base64,'))):
+                            raise ValueError()
                 if data.get('model')!=configured:raise ValueError()
                 data['store']=False;raw=json.dumps(data,ensure_ascii=False).encode();mime='application/json'
         elif event_scene:
@@ -89,7 +110,7 @@ def dispatch(handler,method,path):
         except HTTPError as error:
             status=error.code if error.code in (400,401,403,404,408,429) else 502
             code=parameter=None
-            if event_scene:
+            if event_scene or path=='/erp/ai/correction-review':
                 try:
                     detail=json.loads(error.read(8192)).get('error',{})
                     reason=str(detail.get('code',''))
