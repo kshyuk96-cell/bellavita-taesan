@@ -645,7 +645,37 @@ def normalize_published_wreath_copy(document):
     """Decorate allowlisted brand copy without reserializing persisted page content."""
     if '쌀빛그림화환' not in document:
         return document
+    from bisect import bisect_right
     from html.parser import HTMLParser
+
+    # Strip only large, quote-delimited raster data payloads from the parser view.
+    # Prefix, quote, newlines and all output bytes remain unchanged. Offsets after
+    # a stripped payload are mapped back to the original document before editing.
+    chunks, cut_points, deltas = [], [], [0]
+    cursor = 0
+    mime = re.compile(r'data:image/(?:webp|png|jpeg|gif);base64,')
+    raster = re.compile(r'[A-Za-z0-9+/=]{4096,}')
+    search_from = 0
+    while (position := document.find('data:image/', search_from)) != -1:
+        search_from = position + len('data:image/')
+        if position < 6 or document[position-6] not in ' \t\f\r\n':
+            continue
+        prefix = document[position-5:position]
+        if prefix not in ("src='", 'src="'):
+            continue
+        marker = mime.match(document, position)
+        if not marker:
+            continue
+        start = marker.end()
+        end = document.find(prefix[-1], start)
+        if end < start + 4096 or not raster.fullmatch(document, start, end):
+            continue
+        chunks.append(document[cursor:start])
+        cut_points.append(start - deltas[-1])
+        deltas.append(deltas[-1] + end - start)
+        cursor = search_from = end
+    chunks.append(document[cursor:])
+    view = ''.join(chunks) if cut_points else document
 
     class PromotionCopy(HTMLParser):
         void = frozenset(('area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
@@ -655,10 +685,15 @@ def normalize_published_wreath_copy(document):
             super().__init__(convert_charrefs=False)
             self.stack = []
             self.edits = []
-            self.offsets = [0, *(m.end() for m in re.finditer('\n', document))]
+            self.offsets = [0, *(m.end() for m in re.finditer('\n', view))]
 
         def edit(self, start, value):
-            self.edits.append((start, start + len(value),
+            end = start + len(value)
+            original_start = start + deltas[bisect_right(cut_points, start)]
+            original_end = end + deltas[bisect_right(cut_points, end)]
+            if document[original_start:original_end] != value:
+                raise ValueError('display text offsets do not match stored text')
+            self.edits.append((original_start, original_end,
                                value.replace('쌀빛그림화환', '액자쌀화환')))
 
         def absolute(self):
@@ -712,13 +747,21 @@ def normalize_published_wreath_copy(document):
 
     parser = PromotionCopy()
     try:
-        parser.feed(document)
+        parser.feed(view)
         parser.close()
     except (ValueError, IndexError, AssertionError):
         return document
-    for start, end, value in reversed(sorted(parser.edits)):
-        document = document[:start] + value + document[end:]
-    return document
+    if not parser.edits:
+        return document
+    output = []
+    cursor = 0
+    for start, end, value in sorted(parser.edits):
+        if start < cursor:
+            return document
+        output.extend((document[cursor:start], value))
+        cursor = end
+    output.append(document[cursor:])
+    return ''.join(output)
 
 
 def decorate_public_invitation(status, mime, raw):
