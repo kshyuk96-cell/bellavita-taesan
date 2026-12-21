@@ -1,10 +1,8 @@
 import os
 import sqlite3
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import owner_alerts as legacy
@@ -14,7 +12,8 @@ import sendon_order_queue as queue
 class StaffModes(unittest.TestCase):
     def check_mode(self, mode):
         env = dict(SENDON_MODE=mode, SENDON_ID='fixture', SENDON_API_KEY='fixture',
-                   SENDON_LIVE_START_AT='2000-01-01T00:00:00+00:00')
+                   SENDON_LIVE_START_AT='2000-01-01T00:00:00+00:00',
+                   INVITATION_STAFF_NOTIFY_PHONES='01000000001')
         with tempfile.TemporaryDirectory() as folder:
             def connect():
                 db=sqlite3.connect(Path(folder)/'fixture.db')
@@ -24,7 +23,7 @@ class StaffModes(unittest.TestCase):
                 legacy.setup(db)
                 db.execute("INSERT INTO alert_account VALUES (1,'fixture')")
                 legacy.enqueue(db,'staff:fixture','직원 신청')
-            with patch.dict(os.environ,env), patch.dict(sys.modules,{'order_sms':SimpleNamespace(staff_phones=lambda _:['01000000001'])}):
+            with patch.dict(os.environ,env):
                 for _ in range(2):
                     queue.enqueue(connect,'a'*32,{'title':'가상 주문'})
             with patch.object(legacy,'token',return_value={'access_token':'fixture'}), patch.object(

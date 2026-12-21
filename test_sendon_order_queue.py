@@ -3,11 +3,9 @@ import json
 import socket
 from urllib.error import HTTPError
 import sqlite3
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import sendon_order_queue as queue
@@ -128,6 +126,38 @@ class QueueTest(unittest.TestCase):
                 self.assertEqual(queue.list_jobs(db)[0]['result_code'], 'CONFIG_ERROR')
                 self.assertEqual(queue.list_jobs(db)[0]['state'], 'held')
 
+    def test_staff_uses_company_phone_even_for_an_existing_queue_row(self):
+        env = dict(SENDON_MODE='live', SENDON_ID='fixture', SENDON_API_KEY='fixture',
+                   SENDON_LIVE_START_AT='2020-01-01T00:00:00+00:00',
+                   INVITATION_STAFF_NOTIFY_PHONES='010-0000-0001')
+        with sqlite3.connect(':memory:') as db:
+            queue.setup(db)
+            db.execute(
+                "INSERT INTO sendon_order_queue(order_id,template,recipient,variables,created_at) "
+                "VALUES(?,?,?,'{}',?)",
+                ('new', queue.STAFF, '01000000002', queue.now()),
+            )
+            with patch.object(queue, 'transmit', return_value=('accepted','fixture','200','fixture')) as fake:
+                self.assertTrue(queue.process(db, 'new', queue.STAFF, env=env))
+                fake.assert_called_once()
+                self.assertEqual(fake.call_args.args[1], '01000000001')
+            self.assertEqual(queue.list_jobs(db)[0]['recipient_last4'], '0001')
+
+    def test_missing_company_phone_never_uses_previous_number(self):
+        env = dict(SENDON_MODE='live', SENDON_ID='fixture', SENDON_API_KEY='fixture',
+                   SENDON_LIVE_START_AT='2020-01-01T00:00:00+00:00')
+        with sqlite3.connect(':memory:') as db:
+            queue.setup(db)
+            db.execute(
+                "INSERT INTO sendon_order_queue(order_id,template,recipient,variables,created_at) "
+                "VALUES(?,?,?,'{}',?)",
+                ('new', queue.STAFF, '01000000002', queue.now()),
+            )
+            with patch.object(queue, 'transmit') as fake:
+                self.assertTrue(queue.process(db, 'new', queue.STAFF, env=env))
+                fake.assert_not_called()
+            self.assertEqual(queue.list_jobs(db)[0]['state'], 'held')
+
     def test_invalid_mode_is_off_and_expired_claim_is_held(self):
         with sqlite3.connect(':memory:') as db:
             queue.setup(db)
@@ -143,18 +173,18 @@ class QueueTest(unittest.TestCase):
             def connect():
                 return sqlite3.connect(Path(directory) / 'orders.sqlite')
             order = {'payment_method':'bank_transfer', 'buyer_phone':'01000000002'}
-            with patch.dict(sys.modules, {'order_sms':SimpleNamespace(staff_phones=lambda _: ['01000000001'])}):
-                queue.enqueue(connect, 'synthetic', order)
-                queue.enqueue(connect, 'synthetic', order)
-                with connect() as db:
-                    self.assertEqual([r['template'] for r in queue.list_jobs(db)], [queue.STAFF])
-                queue.enqueue(connect, 'synthetic', order, customer=True)
-                queue.enqueue(connect, 'synthetic', order, customer=True)
+            queue.enqueue(connect, 'synthetic', order)
+            queue.enqueue(connect, 'synthetic', order)
+            with connect() as db:
+                self.assertEqual([r['template'] for r in queue.list_jobs(db)], [queue.STAFF])
+            queue.enqueue(connect, 'synthetic', order, customer=True)
+            queue.enqueue(connect, 'synthetic', order, customer=True)
             def no_network(*args, **kwargs):
                 self.fail('dry mode attempted network access')
             with connect() as db:
                 for template in (queue.STAFF, queue.CUSTOMER):
-                    self.assertTrue(queue.process(db,'synthetic',template,env={'SENDON_MODE':'dry_run'},open_request=no_network))
+                    self.assertTrue(queue.process(db,'synthetic',template,env={'SENDON_MODE':'dry_run', 'INVITATION_STAFF_NOTIFY_PHONES':'01000000001'},
+                                                  open_request=no_network))
                     self.assertFalse(queue.process(db,'synthetic',template,env={},open_request=no_network))
                 rows = queue.list_jobs(db)
                 self.assertEqual(len(rows),2)
