@@ -272,7 +272,7 @@ $detail_section
 <small>주문 후 입금이 확인되면 담당자가 주문을 최종 등록합니다.</small>
 </div>
 </section>
-<section>
+<section id="receipt-request">
 <h2>현금영수증·계산서 신청</h2>
 <label>발행 신청<select name="receipt_type" id="receipt-type">
 <option value="">신청 안 함</option>
@@ -315,16 +315,24 @@ const form = document.getElementById('order');
 const choices = Array.from(form.querySelectorAll('select'));
 const receiptType = document.getElementById('receipt-type');
 function updateReceiptFields() {
+  const bankTransfer = form.elements.namedItem('payment_method').value === 'bank_transfer';
+  document.getElementById('receipt-request').hidden = !bankTransfer;
+  receiptType.disabled = !bankTransfer;
+  if (!bankTransfer) receiptType.value = '';
   for (const group of form.querySelectorAll('[data-receipt-fields]')) {
-    const selected = receiptType.value === group.dataset.receiptFields;
+    const selected = bankTransfer && receiptType.value === group.dataset.receiptFields;
     group.hidden = !selected;
     for (const input of group.querySelectorAll('input')) {
       input.disabled = !selected;
       input.required = selected;
+      if (!bankTransfer) input.value = '';
     }
   }
 }
 receiptType.addEventListener('change', updateReceiptFields);
+form.querySelectorAll('input[name="payment_method"]').forEach(input => {
+  input.addEventListener('change', updateReceiptFields);
+});
 updateReceiptFields();
 const custom = document.getElementById('custom');
 const preview = document.getElementById('preview');
@@ -810,6 +818,7 @@ form.addEventListener('input', update);
 form.addEventListener('change', update);
 form.addEventListener('submit', () => { form.querySelector('button[type="submit"]').disabled = true; });
 window.addEventListener('pageshow', event => {
+  updateReceiptFields();
   if (event.persisted && $can_submit) form.querySelector('button[type="submit"]').disabled = false;
   syncBuyer();
   update();
