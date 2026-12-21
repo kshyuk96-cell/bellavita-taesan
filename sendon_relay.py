@@ -11,6 +11,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 SENDON_ORIGIN = 'https://api.sendon.io'
 SEND_PATH = '/v2/messages/kakao/alim-talk'
+PROFILE_LIST_PATH = '/v2/messages/kakao/send-profiles'
+TEMPLATE_LIST_PATH = re.compile(r'/v2/messages/kakao/send-profiles/[A-Za-z0-9_-]{1,120}/templates')
 STATUS_PATH = re.compile(r'/v2/statistics/messaging/groups/[a-fA-F0-9-]{36}/messages')
 MAX_BYTES = 100_000
 
@@ -58,7 +60,8 @@ def handler_for(token, upstream=None):
                 return self.reply(200, b'{"status":"ok"}')
             check_egress = method == 'GET' and self.path == '/egress'
             if not (check_egress or (method == 'POST' and self.path == SEND_PATH)
-                    or (method == 'GET' and STATUS_PATH.fullmatch(self.path))):
+                    or (method == 'GET' and (self.path == PROFILE_LIST_PATH
+                        or TEMPLATE_LIST_PATH.fullmatch(self.path) or STATUS_PATH.fullmatch(self.path)))):
                 return self.reply(404)
             provided = self.headers.get('X-Sendon-Relay-Token', '')
             if not hmac.compare_digest(token.encode(), provided.encode()):
