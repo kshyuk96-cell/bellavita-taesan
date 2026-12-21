@@ -233,15 +233,35 @@ def reconcile(db, order_id, template, group, recipient, env, *, open_request=Non
         return
 
 
-def hold_pre_live(db, env):
-    # Explicit activation boundary; missing or invalid boundary fails closed.
+def activation_time(env):
     try:
         cutoff = dt.datetime.fromisoformat(env.get('SENDON_LIVE_START_AT', ''))
         if cutoff.tzinfo is None or cutoff > dt.datetime.now(dt.timezone.utc):
-            raise ValueError('invalid activation boundary')
-        cutoff = cutoff.astimezone(dt.timezone.utc).isoformat()
+            return None
+        return cutoff.astimezone(dt.timezone.utc).isoformat()
     except (ValueError, TypeError):
-        cutoff = None
+        return None
+
+
+def audit(db, env):
+    setup(db)
+    counts = db.execute("""SELECT template,state,result_code,count(*) FROM sendon_order_queue
+        WHERE julianday(created_at)>=julianday('now','-1 day') GROUP BY template,state,result_code""").fetchall()
+    return {
+        'mode': mode(env),
+        'activationTime': activation_time(env),
+        'credentialsReady': all(env.get(key) for key in ('SENDON_ID','SENDON_API_KEY')),
+        'relayConfigured': bool(env.get('SENDON_RELAY_URL') and env.get('SENDON_RELAY_TOKEN')),
+        'recent': [{'template': template if template in (STAFF,CUSTOMER) else 'other',
+                    'state': state,
+                    'code': code if re.fullmatch(r'[A-Z_]{2,32}|[0-9]{1,5}', code or '') else None,
+                    'count': count} for template,state,code,count in counts],
+    }
+
+
+def hold_pre_live(db, env):
+    # Explicit activation boundary; missing or invalid boundary fails closed.
+    cutoff = activation_time(env)
     with db:
         conditions = "julianday(created_at) IS NULL OR julianday(created_at)<=julianday(?)"
         parameters = [now(), cutoff, cutoff]

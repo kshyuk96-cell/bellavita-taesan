@@ -1569,6 +1569,12 @@ if __name__ == '__main__':
             print('ERP_MEMORIAL_SOURCE_PROBE '+json.dumps({'fetched':False,'errorType':type(error).__name__},ensure_ascii=False),flush=True)
     if os.getenv('ERP_MEMORIAL_PROBE_URL'):threading.Thread(target=memorial_source_probe,daemon=True).start()
     import sendon_order_queue
+    from contextlib import closing
+    try:
+        with closing(db()) as notification_db:
+            print('SENDON_QUEUE_AUDIT '+json.dumps(sendon_order_queue.audit(notification_db, os.environ)), flush=True)
+    except Exception as error:
+        print('SENDON_QUEUE_AUDIT '+json.dumps({'databaseReady':False,'errorType':type(error).__name__}), flush=True)
     owner_alerts.start(db)
     start_order_queue()
     sendon_order_queue.start(db)
