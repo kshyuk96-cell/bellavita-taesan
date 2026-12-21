@@ -18,7 +18,6 @@ CUSTOMER = 'CUSTOMER_ORDER_RECEIPT'
 API = 'https://api.sendon.io/v2/messages/kakao/alim-talk'
 PROFILE_PATH = '/v2/messages/kakao/send-profiles'
 PROFILE_ID = re.compile(r'[A-Za-z0-9_-]{1,120}')
-CHANNEL_ID = re.compile(r'@[\w.-]{1,120}')
 _catalog_cache = None
 logger = logging.getLogger(__name__)
 
@@ -126,15 +125,12 @@ def approved_catalog(env, *, open_request=None):
         try:
             with opener(request_for(env, path, 'Basic '+auth), timeout=6) as response:
                 result = json.loads(response.read(100_000))
-        except HTTPError as error:
-            raise CatalogUnavailable(f'Sendon catalog HTTP {error.code}') from error
+            data = result.get('data') or {}
+            if result.get('code') != 200 or not isinstance(data.get(field), list):
+                raise CatalogUnavailable('Sendon catalog lookup rejected')
+            return data
         except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:
             raise CatalogUnavailable('Sendon catalog lookup unavailable') from error
-        code = result.get('code') if isinstance(result,dict) else None
-        data = result.get('data') if isinstance(result,dict) else None
-        if code != 200 or not isinstance(data,dict) or not isinstance(data.get(field), list):
-            raise CatalogUnavailable(f'Sendon catalog result {code if isinstance(code,int) else "invalid"}')
-        return data
 
     profiles = get(PROFILE_PATH, 'sendProfiles')
     if profiles.get('nextCursor'):
@@ -145,10 +141,8 @@ def approved_catalog(env, *, open_request=None):
         if not isinstance(profile,dict):
             continue
         identifier = profile.get('id')
-        raw_channel = profile.get('channelId')
-        channel = '@'+raw_channel.lstrip('@') if isinstance(raw_channel,str) else ''
-        if (not isinstance(identifier,str) or not PROFILE_ID.fullmatch(identifier) or not CHANNEL_ID.fullmatch(channel)
-                or (configured and configured not in (identifier, raw_channel, channel))
+        if (not isinstance(identifier,str) or not PROFILE_ID.fullmatch(identifier)
+                or (configured and configured not in (identifier, profile.get('channelId')))
                 or profile.get('status') != 'ACTIVE' or profile.get('profileStatus') != 'ACTIVATED'
                 or profile.get('block') or profile.get('dormant')):
             continue
@@ -159,7 +153,7 @@ def approved_catalog(env, *, open_request=None):
                      if isinstance(item,dict) and isinstance(item.get('id'),str)
                      and item.get('status') == 'APPROVED'}
         if STAFF in templates and CUSTOMER in templates:
-            candidates.append((identifier, channel, templates))
+            candidates.append((identifier, profile.get('channelId'), templates))
     if len(candidates) != 1:
         raise CatalogUnavailable('Select a unique active profile with both approved templates')
     catalog = candidates[0]
@@ -190,11 +184,11 @@ def transmit(template, recipient, variables, *, env=None, open_request=None):
     auth = base64.b64encode(f"{env['SENDON_ID']}:{env['SENDON_API_KEY']}".encode()).decode()
     configured = env.get('SENDON_ALIM_PROFILE_ID', '').strip()
     try:
-        channel = configured if CHANNEL_ID.fullmatch(configured) else approved_catalog(env, open_request=open_request)[1]
+        profile = configured if PROFILE_ID.fullmatch(configured) else approved_catalog(env, open_request=open_request)[0]
     except CatalogUnavailable:
         return 'queued', '', 'CATALOG_UNAVAILABLE', '센드온 승인 채널·템플릿 조회가 필요합니다.'
     body = {
-        'sendProfileId':channel, 'templateId':template, 'useCredit':True,
+        'sendProfileId':profile, 'templateId':template, 'useCredit':True,
         'to':[{'phone':recipient, 'variables':{f'#{{{key}}}':str(value) for key, value in variables.items()}}],
     }
     try:
