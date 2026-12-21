@@ -792,7 +792,11 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     if not path.startswith(('/erp/invitations/','/erp/i/','/erp/ai/')):return False
     public=re.fullmatch(r'/erp/i/([a-f0-9]{32})/(93500\.html|99000\.html|thumbnail\.jpg|sample\.webp|hero\.webp|checkout-photo\.webp)',path)
     if public and method in ('GET','HEAD'):
-        status,mime,raw=engine(root,origin,legacy,extract).public(*public.groups())
+        worker=engine(root,origin,legacy,extract)
+        status,mime,raw=worker.public(*public.groups())
+        if method == 'GET' and os.getenv('ERP_LEGACY_LEFT_PROJECTION'):
+            from erp_legacy_wedding_left import apply_exact_publication_seal
+            raw=apply_exact_publication_seal(worker.root,*public.groups(),status,mime,raw)
         raw=decorate_public_invitation(status,mime,raw)
         handler.send_response(status);handler.send_header('Cache-Control','no-store')
         handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
