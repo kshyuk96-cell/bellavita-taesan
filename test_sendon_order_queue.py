@@ -1,3 +1,5 @@
+import io
+import json
 import socket
 from urllib.error import HTTPError
 import sqlite3
@@ -40,7 +42,7 @@ class QueueTest(unittest.TestCase):
             self.assertEqual(sent,{'payapp:fixture':0,'staff:fixture':1,'job:fixture':1,'kakao-order:fixture':1})
 
     def test_transient_and_ambiguous_provider_outcomes(self):
-        env = {'SENDON_MODE':'live','SENDON_ID':'fixture','SENDON_API_KEY':'fixture'}
+        env = {'SENDON_MODE':'live','SENDON_ID':'fixture','SENDON_API_KEY':'fixture','SENDON_ALIM_PROFILE_ID':'fixture-profile'}
         for exception, state, code in (
             (HTTPError(queue.API,429,'',{},None),'queued','429'),
             (HTTPError(queue.API,503,'',{},None),'held','503'),
@@ -49,6 +51,38 @@ class QueueTest(unittest.TestCase):
             def fail(*args, **kwargs):
                 raise exception
             self.assertEqual(queue.transmit(queue.STAFF,'01000000001',{},env=env,open_request=fail)[::2],(state,code))
+
+    def test_both_templates_send_with_verified_profile_id(self):
+        env = {'SENDON_MODE':'live','SENDON_ID':'fixture','SENDON_API_KEY':'fixture'}
+        submitted = []
+        def mocked(request, **kwargs):
+            path = request.full_url.removeprefix('https://api.sendon.io')
+            if path == queue.PROFILE_PATH:
+                result = {'sendProfiles':[{'id':'profile-123','channelId':'@bellavita',
+                            'status':'ACTIVE','profileStatus':'ACTIVATED'}]}
+            elif path == queue.PROFILE_PATH + '/profile-123/templates':
+                result = {'templates':[{'id':key,'status':'APPROVED'} for key in (queue.STAFF,queue.CUSTOMER)]}
+            else:
+                self.assertEqual(path, queue.SEND_PATH)
+                self.assertEqual(request.get_method(), 'POST')
+                submitted.append(json.loads(request.data))
+                result = {'groupId':'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'}
+            return io.BytesIO(json.dumps({'code':200,'data':result}).encode())
+        for template in (queue.STAFF, queue.CUSTOMER):
+            self.assertEqual(queue.transmit(template,'01000000001',{},env=env,open_request=mocked)[0],'accepted')
+        self.assertEqual([r['sendProfileId'] for r in submitted],['profile-123','profile-123'])
+        self.assertEqual([r['templateId'] for r in submitted],[queue.STAFF,queue.CUSTOMER])
+
+    def test_absent_approved_profile_never_attempts_send(self):
+        env = {'SENDON_MODE':'live','SENDON_ID':'fixture','SENDON_API_KEY':'fixture'}
+        urls = []
+        def mocked(request, **kwargs):
+            urls.append(request.full_url)
+            self.assertEqual(request.get_method(),'GET')
+            return io.BytesIO(b'{"code":200,"data":{"sendProfiles":[]}}')
+        self.assertEqual(queue.transmit(queue.CUSTOMER,'01000000001',{},env=env,open_request=mocked)[::2],
+                         ('queued','CATALOG_UNAVAILABLE'))
+        self.assertEqual(urls,['https://api.sendon.io'+queue.PROFILE_PATH])
 
     def test_activation_cutoff_holds_old_orders_even_if_enqueued_later(self):
         env = dict(SENDON_MODE='live', SENDON_LIVE_START_AT='2020-01-01T00:00:00+00:00',

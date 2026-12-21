@@ -16,6 +16,9 @@ from sendon_relay import SEND_PATH, request_for
 STAFF = 'STAFF_NEW_ORDER'
 CUSTOMER = 'CUSTOMER_ORDER_RECEIPT'
 API = 'https://api.sendon.io/v2/messages/kakao/alim-talk'
+PROFILE_PATH = '/v2/messages/kakao/send-profiles'
+PROFILE_ID = re.compile(r'[A-Za-z0-9_-]{1,120}')
+_catalog_cache = None
 logger = logging.getLogger(__name__)
 
 
@@ -106,6 +109,68 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class CatalogUnavailable(ValueError):
+    pass
+
+
+def approved_catalog(env, *, open_request=None):
+    global _catalog_cache
+    cached = open_request is None
+    if cached and _catalog_cache and _catalog_cache[0] > time.monotonic():
+        return _catalog_cache[1]
+    opener = open_request or build_opener(NoRedirect).open
+    auth = base64.b64encode(f"{env['SENDON_ID']}:{env['SENDON_API_KEY']}".encode()).decode()
+
+    def get(path, field):
+        try:
+            with opener(request_for(env, path, 'Basic '+auth), timeout=6) as response:
+                result = json.loads(response.read(100_000))
+            data = result.get('data') or {}
+            if result.get('code') != 200 or not isinstance(data.get(field), list):
+                raise CatalogUnavailable('Sendon catalog lookup rejected')
+            return data
+        except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:
+            raise CatalogUnavailable('Sendon catalog lookup unavailable') from error
+
+    profiles = get(PROFILE_PATH, 'sendProfiles')
+    if profiles.get('nextCursor'):
+        raise CatalogUnavailable('Configure a specific Sendon profile')
+    configured = env.get('SENDON_ALIM_PROFILE_ID', '').strip()
+    candidates = []
+    for profile in profiles['sendProfiles']:
+        if not isinstance(profile,dict):
+            continue
+        identifier = profile.get('id')
+        if (not isinstance(identifier,str) or not PROFILE_ID.fullmatch(identifier)
+                or (configured and configured not in (identifier, profile.get('channelId')))
+                or profile.get('status') != 'ACTIVE' or profile.get('profileStatus') != 'ACTIVATED'
+                or profile.get('block') or profile.get('dormant')):
+            continue
+        response = get(f'{PROFILE_PATH}/{identifier}/templates', 'templates')
+        if response.get('nextCursor'):
+            raise CatalogUnavailable('Approved Sendon template list is incomplete')
+        templates = {item['id']:item for item in response['templates']
+                     if isinstance(item,dict) and isinstance(item.get('id'),str)
+                     and item.get('status') == 'APPROVED'}
+        if STAFF in templates and CUSTOMER in templates:
+            candidates.append((identifier, profile.get('channelId'), templates))
+    if len(candidates) != 1:
+        raise CatalogUnavailable('Select a unique active profile with both approved templates')
+    catalog = candidates[0]
+    if cached:
+        _catalog_cache = (time.monotonic()+600, catalog)
+    return catalog
+
+
+def catalog_audit(env):
+    profile, channel, templates = approved_catalog(env)
+    return {'profile':profile,'channel':channel,
+            'templates':{code:{'status':templates[code]['status'],
+                               'variables':sorted(set(re.findall(r'#\{([^{}]+)\}',json.dumps({
+                                   key:templates[code].get(key) for key in ('templateContent','templateTitle','templateSubtitle','templateExtra','buttons')
+                               }, ensure_ascii=False))))} for code in (STAFF,CUSTOMER)}}
+
+
 def transmit(template, recipient, variables, *, env=None, open_request=None):
     env = os.environ if env is None else env
     if mode(env) == 'off':
@@ -117,8 +182,13 @@ def transmit(template, recipient, variables, *, env=None, open_request=None):
     if mode(env) == 'dry_run':
         return 'sent', '', 'SIMULATED', '모의 발송'
     auth = base64.b64encode(f"{env['SENDON_ID']}:{env['SENDON_API_KEY']}".encode()).decode()
+    configured = env.get('SENDON_ALIM_PROFILE_ID', '').strip()
+    try:
+        profile = configured if PROFILE_ID.fullmatch(configured) else approved_catalog(env, open_request=open_request)[0]
+    except CatalogUnavailable:
+        return 'queued', '', 'CATALOG_UNAVAILABLE', '센드온 승인 채널·템플릿 조회가 필요합니다.'
     body = {
-        'sendProfileId':'@bellavita', 'templateId':template, 'useCredit':True,
+        'sendProfileId':profile, 'templateId':template, 'useCredit':True,
         'to':[{'phone':recipient, 'variables':{f'#{{{key}}}':str(value) for key, value in variables.items()}}],
     }
     try:

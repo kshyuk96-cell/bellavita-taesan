@@ -1575,6 +1575,18 @@ if __name__ == '__main__':
             print('SENDON_QUEUE_AUDIT '+json.dumps(sendon_order_queue.audit(notification_db, os.environ)), flush=True)
     except Exception as error:
         print('SENDON_QUEUE_AUDIT '+json.dumps({'databaseReady':False,'errorType':type(error).__name__}), flush=True)
+    def sendon_catalog_probe():
+        for attempt in range(6):
+            try:
+                print('SENDON_CATALOG_AUDIT '+json.dumps(sendon_order_queue.catalog_audit(os.environ), ensure_ascii=False), flush=True)
+                return
+            except sendon_order_queue.CatalogUnavailable as error:
+                if attempt==5:
+                    print('SENDON_CATALOG_AUDIT '+json.dumps({'ready':False,'reason':str(error)}), flush=True)
+                    return
+                time.sleep(12)
+    if sendon_order_queue.live_enabled(os.environ):
+        threading.Thread(target=sendon_catalog_probe, daemon=True).start()
     owner_alerts.start(db)
     start_order_queue()
     sendon_order_queue.start(db)
