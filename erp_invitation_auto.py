@@ -4,7 +4,7 @@ from pathlib import Path
 from collections import OrderedDict
 from PIL import Image,ImageDraw,ImageFont,ImageOps,ImageChops,ImageStat
 import erp_wedding_photos as geometry
-RENDER_VERSION='wedding-auto-scroll-photo-fallback-v7'
+RENDER_VERSION='wedding-auto-scroll-photo-fallback-v8'
 ROLES=('hero','frame','scrollLeft','scrollRight')
 _VERDICTS=OrderedDict();_LOCK=threading.Lock()
 
@@ -144,7 +144,7 @@ def components(renderer,v,kind,photos,composite=None):
             folder=Path(temp);safe.save(folder/'photo.jpg',quality=98)
             scroll.make_scroll(folder,sender,wedding_photo=folder/'photo.jpg',message='결혼을 진심으로 축하 드리며 함께 하는 길이\n언제나 행복하고 기쁨이 가득하길 기원합니다')
             return data(Image.open(folder/'scroll.png').convert('RGB'))
-    return {'BASE':data(base),'BASE_LEFT':data(portrait_base(base,g)),'FRAME':data(frame),'SCROLL_LEFT':make(photos['scrollLeft'],'쌀빛그림화환',(.42,.2)),'SCROLL_RIGHT':make(photos['scrollRight'],renderer.signature(v,'wedding'),(.58,.2)),'_geometry':g,'renderVersion':RENDER_VERSION}
+    return {'BASE':data(base),'BASE_LEFT':data(portrait_base(base,g)),'FRAME':data(frame),'SCROLL_LEFT':make(photos['scrollLeft'],'액자쌀화환',(.42,.2)),'SCROLL_RIGHT':make(photos['scrollRight'],renderer.signature(v,'wedding'),(.58,.2)),'_geometry':g,'renderVersion':RENDER_VERSION}
 
 def geometry_css(parts):
     g=parts.get('_geometry')
