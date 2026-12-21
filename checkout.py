@@ -55,11 +55,11 @@ PRODUCT_DETAIL_SECTION = '''<section>
 PRODUCT_DETAIL_DIALOG = '''<dialog class="product-detail" id="product-detail" aria-labelledby="detail-title">
 <div class="detail-head"><h2 id="detail-title">상품 설명</h2><form method="dialog"><button>닫기</button></form></div>
 <div class="detail-content">
-<p><strong>쌀(쌀빛그림)화환 관련</strong></p>
-<p>신청해주신 쌀빛그림화환은 친환경 웨딩갤러리를 만들기 위해 액자를 설치하고<br>예식 후 쌀로 교환하여 혼주님께 드리거나 필요한 시설에 기부합니다.</p>
+<p><strong>액자쌀화환 관련</strong></p>
+<p>신청해주신 액자쌀화환은 친환경 웨딩갤러리를 만들기 위해 액자를 설치하고<br>예식 후 쌀로 교환하여 혼주님께 드리거나 필요한 시설에 기부합니다.</p>
 <p>필요한 웨딩액자나 작품액자는 준비된 액자를 사용하니<br>전화나 문자를 이용하시거나 주문시스템에서 시청하시면 됩니다.</p>
 <p>문의 전화 031-8067-8580</p>
-<img src="https://bellavita1004.blogpay.io/img/editor/bellavita1004/temp/0524251001759278768.jpg" alt="쌀빛그림화환 상세 안내" loading="lazy">
+<img src="https://bellavita1004.blogpay.io/img/editor/bellavita1004/temp/0524251001759278768.jpg" alt="액자쌀화환 상세 안내" loading="lazy">
 </div>
 </dialog>'''
 PAYAPP_FIELDS = ('USER_ID', 'LINK_KEY', 'LINK_VALUE', 'REQUEST_KEY')
@@ -403,8 +403,16 @@ def admin_page(orders, action):
             </script></html>''')
 
 
+_CUSTOMER_WREATH_NAME = re.compile(r'쌀빛\s*그림\s*화환(?:\s*\(\s*액자\s*쌀\s*화환\s*\))?|액자\s*쌀\s*화환')
+
+
+def customer_display_name(value):
+    return _CUSTOMER_WREATH_NAME.sub('액자쌀화환', str(value))
+
+
 def render(product, action, can_pay):
     escaped = {key: escape(str(product[key])) for key in ('title', 'date', 'clock', 'venue', 'address')}
+    escaped['title'] = escape(customer_display_name(product['title']))
     escaped['venue'] = escape(installation_venue(product))
     groups = []
     for index, group in enumerate(product['groups']):
@@ -418,11 +426,11 @@ def render(product, action, can_pay):
             kg = own_checkout_pricing.WEIGHT.search(choice['label']) if group['label'] == '상품 선택' else None
             weight = f' data-kg="{kg[1]}"' if kg else ''
             options.append(f'<option value="{escape(code)}" data-amount="{amount}"{custom}{greeting}{weight}>'
-                           f'{escape(choice["label"])}{extra}</option>')
+                           f'{escape(customer_display_name(choice["label"]) if group["label"] == "상품 선택" else choice["label"])}{extra}</option>')
         greeting = ' id="greeting-choice"' if group['label'] in ('축하 문구','근조 문구') else ''
         groups.append(f'<label>{escape(group["label"])}<select name="choice{index}"{greeting} required>'
                       + ''.join(options) + '</select></label>')
-    pictures = ''.join(f'<img src="{escape(src)}" alt="쌀빛그림화환 상품 사진"'
+    pictures = ''.join(f'<img src="{escape(src)}" alt="액자쌀화환 상품 사진"'
                        + (' loading="lazy"' if index else '') + '>'
                        for index, src in enumerate(product['images']))
     preview = wedding_preview(product)
@@ -432,7 +440,7 @@ def render(product, action, can_pay):
         pictures = f'''<figure class="wreath-preview memorial-preview" id="wreath-preview" data-preview-kind="memorial">
           <div class="wreath-viewport">
           <div class="wreath-stage">
-            <img class="wreath-base" src="{escape(memorial['base'])}" alt="근조 쌀빛그림화환">
+            <img class="wreath-base" src="{escape(memorial['base'])}" alt="근조 액자쌀화환">
             <img class="memorial-frame-photo" src="{escape(memorial['frame'])}" alt="44번 설악산 울산바위 은하수 작품 액자">
             <div class="scroll-paper memorial-scroll-paper">
               <img class="memorial-scroll-base" id="scroll-weight" src="/checkout-art/memorial-rice-10kg-base.webp" alt="원본 은하수 쌀 10kg 근조 족자">
@@ -441,14 +449,14 @@ def render(product, action, can_pay):
                 <text x="22.5" y="33" text-anchor="middle" fill="#fff8e5" font-family="Arial, sans-serif" font-size="41" font-weight="700"></text>
               </svg>
               <p class="memorial-rice-notice sr-only">설치 액자 또는 쌀을 받으시거나, 상주님 명의로 쌀을 기부하실 수 있습니다. 우측 QR로 정보 전달 부탁드리며 발인 후 5일까지 회신 없으시면 쌀을 기부처리합니다.</p>
-              <a class="memorial-rice-qr" href="https://form.jotform.com/251220921797458" target="_blank" rel="noopener noreferrer" aria-label="쌀빛 수령 안내 정보 입력"></a>
+              <a class="memorial-rice-qr" href="https://form.jotform.com/251220921797458" target="_blank" rel="noopener noreferrer" aria-label="액자쌀화환 수령 안내 정보 입력"></a>
               <p class="scroll-greeting" id="scroll-greeting"></p>
               <div class="scroll-sender" id="scroll-sender"></div>
             </div>
           </div>
           </div>
-          <figcaption>근조 쌀빛그림화환 설치 예시입니다.<br>선택 내용이 바로 반영됩니다.</figcaption>
-        </figure><div class="gallery" id="wreath-fallback" role="group" aria-label="근조 쌀빛그림화환 상품 사진" tabindex="0" hidden>{fallback}</div>'''
+          <figcaption>근조 액자쌀화환 설치 예시입니다.<br>선택 내용이 바로 반영됩니다.</figcaption>
+        </figure><div class="gallery" id="wreath-fallback" role="group" aria-label="근조 액자쌀화환 상품 사진" tabindex="0" hidden>{fallback}</div>'''
     elif preview:
         pictures = f'''<figure class="wreath-preview" id="wreath-preview">
           <div class="wreath-viewport">
@@ -477,7 +485,7 @@ def render(product, action, can_pay):
         detail_dialog='' if memorial_checkout else PRODUCT_DETAIL_DIALOG,
         notice=('<p class="hint order-notice" style="white-space:pre-line">'+escape(str(product['orderNotice']))+'</p>' if product.get('orderNotice') else '')+('' if can_pay else '<p class="hint">현재 결제를 이용할 수 없습니다. 문의 031-8067-8580</p>'))
     if memorial_checkout:
-        page=page.replace('웨딩액자','액자').replace('축하 문구','근조 문구').replace('신청해주신 쌀빛그림화환은 친환경 웨딩갤러리를 만들기 위해 액자를 설치하고<br>예식 후 쌀로 교환하여 혼주님께 드리거나 필요한 시설에 기부합니다.','조문의 마음을 전하는 쌀빛그림화환입니다.<br>선택한 상품과 빈소 정보를 확인해 주세요.')
+        page=page.replace('웨딩액자','액자').replace('축하 문구','근조 문구').replace('신청해주신 액자쌀화환은 친환경 웨딩갤러리를 만들기 위해 액자를 설치하고<br>예식 후 쌀로 교환하여 혼주님께 드리거나 필요한 시설에 기부합니다.','조문의 마음을 전하는 액자쌀화환입니다.<br>선택한 상품과 빈소 정보를 확인해 주세요.')
     return page
 
 
