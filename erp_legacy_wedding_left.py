@@ -71,7 +71,9 @@ def render_known_attachment_pair(attachment, decode_image, renderer):
         if not (0 <= photo_rect.x0 < photo_rect.x1 <= rect.width and
                 0 <= photo_rect.y0 < photo_rect.y1 <= 800 < 1150 <= rect.height):
             raise ValueError('wedding photo overlaps sender bed')
-        sender_box = (45, 800, rect.width - 45, 1150)
+        # A 2 px (one PDF point at 144 dpi) horizontal antialias margin.
+        # The vertical sender bed and independently checked photo stay fixed.
+        sender_box = (44, 800, rect.width - 44, 1150)
         photo_box = (photo_rect.x0, photo_rect.y0, photo_rect.x1, photo_rect.y1)
     photo = decode_image(attachment)
     cropped = geometry.automatic_crop(photo, scroll.wedding_photo_size('A3'), centering=(.42, .2))
