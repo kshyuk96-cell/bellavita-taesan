@@ -56,9 +56,15 @@ def find_order(db, opts):
                 or normalized_time(order.get('event_time')) != opts['event_at']):
             continue
         matches.append((order_id, state, phone))
-    if len(matches) != 1:
-        return None, 'order_not_unique', len(matches)
-    order_id, state, phone = matches[0]
+    candidates = []
+    for order_id, state, phone in matches:
+        rows = jobs(db,order_id)
+        if set(rows)==set(AUDIENCES) and all(first_lookup_rejection(row) for row in rows.values()):
+            candidates.append((order_id,state,phone))
+    if len(candidates) != 1:
+        log('failure_matches', orders=len(matches), eligible=len(candidates))
+        return None, 'order_not_unique', len(candidates)
+    order_id, state, phone = candidates[0]
     if state != 'paid':
         return None, 'order_not_paid', 1
     return (order_id, phone), 'matched', 1
@@ -90,13 +96,18 @@ def prepare_retry(db, env):
     return order_id
 
 
+def first_lookup_rejection(row):
+    _,state,request_id,code,attempts = row
+    return state == 'failed' and request_id is None and code == '404' and attempts == 1
+
+
 def retry(db, order_id, env, *, open_request=None):
     rows = jobs(db,order_id)
     for template in AUDIENCES:
-        recipient,state,request_id,code,attempts = rows[template]
-        if state == 'failed' and request_id is None and code == '404' and attempts == 1:
+        row = rows[template]
+        if first_lookup_rejection(row):
             queue.process(db, order_id, template, retry=True, env=env, open_request=open_request,
-                          rejected_recipient=recipient)
+                          rejected_recipient=row[0])
     return delivery_status(db, order_id)
 
 
