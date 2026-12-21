@@ -451,8 +451,8 @@ def kakao_copy(event, date, clock, price, url):
         url,
         f'🌾 화환 안내🌾 · {price:,}원\n'
         + ('본 예식홀은 3단화환 반입 불가합니다. ' if event.get('wreath_restriction') else '')
-        + '화환으로 축하의 마음을 전하고자 하시는 분께서는 쌀빛그림화환으로 함께해 주시면 감사하겠습니다.',
-        '쌀빛그림화환은\n'
+        + '화환으로 축하의 마음을 전하고자 하시는 분께서는 액자쌀화환으로 함께해 주시면 감사하겠습니다.',
+        '액자쌀화환은\n'
         + ('🖼 웨딩 축하 액자 전시 후 ' if event['families'] else '🖼 액자화환 설치 후 ')
         + '🍚 쌀로 교환하여 🤍 도움이 필요한 곳에 기부하는 🌱 친환경 · ESG 화환입니다.',
         '화환 문의 ☎ 031-8067-8580',
@@ -473,9 +473,9 @@ def page(event, date, clock, order_url, preview_image, url):
     note = f"<p class='note'>{e(event['note'])}</p>" if event.get('note') else ''
     letter = ''.join(f'<p>{e(line)}</p>' for line in greeting.splitlines() if line.strip())
     sign = f'<p class="signature">{e(signature)}</p>' if signature else ''
-    wreath = ('쌀빛그림화환은 신랑신부를 위한 웨딩액자 설치 후 쌀로 교환하여 혼주님 명의로 '
+    wreath = ('액자쌀화환은 신랑신부를 위한 웨딩액자 설치 후 쌀로 교환하여 혼주님 명의로 '
               '도움이 필요한 곳에 쌀을 기부해드리는 친환경 기부화환입니다.' if wedding else
-              '쌀빛그림화환은 설치 후 쌀로 교환하여 주최 측 명의로 도움이 필요한 곳에 기부하는 친환경 기부화환입니다.')
+              '액자쌀화환은 설치 후 쌀로 교환하여 주최 측 명의로 도움이 필요한 곳에 기부하는 친환경 기부화환입니다.')
     asset = '/checkout-art/sunflower-easel.webp'
     samples = f'<img class="sample" src="{asset}" alt="해바라기 액자화환 설치 예시" loading="lazy">'
     return f'''<!doctype html><html lang="ko"><head><meta charset="utf-8">
@@ -505,9 +505,9 @@ a:focus-visible{{outline:3px solid #877147;outline-offset:3px}}.shop:hover .acti
 <dl><div><dt>일시</dt><dd><time datetime="{event['when'].replace(tzinfo=SEOUL).isoformat()}">{e(date)}
 <span class="clock">{e(clock)}</span></time></dd></div><div><dt>장소</dt><dd>{e(event['venue'])}
 <small>{e(event['address'])}</small></dd></div></dl>{note}{original}</section>
-<a class="shop" href="{e(order_url)}" aria-label="쌀빛그림화환 안내 및 주문하기"><section><h2>쌀빛그림화환 안내</h2>
-<p>{wreath}</p><p>화환으로 축하의 마음을 전하고자 하시는 분께서는<br>쌀빛그림화환으로 함께해 주시면 감사하겠습니다.</p>
-{samples}<span class="action">쌀빛그림화환 주문하기</span></section></a>
+<a class="shop" href="{e(order_url)}" aria-label="액자쌀화환 안내 및 주문하기"><section><h2>액자쌀화환 안내</h2>
+<p>{wreath}</p><p>화환으로 축하의 마음을 전하고자 하시는 분께서는<br>액자쌀화환으로 함께해 주시면 감사하겠습니다.</p>
+{samples}<span class="action">액자쌀화환 주문하기</span></section></a>
 </main></body></html>'''
 
 
