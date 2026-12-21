@@ -620,6 +620,107 @@ def engine(root,origin,legacy,extract):
         return ENGINES[key]
 
 
+
+# Exact template-owned copy from previously published wedding, memorial and event HTML.
+_LEGACY_WREATH_COPY = frozenset((
+    '쌀빛그림화환', '쌀빛그림화환 안내',
+    '쌀빛그림화환은 신랑신부를 위한 웨딩액자 설치 후',
+    '쌀빛그림화환은 고인을 추모하는 액자 설치 후',
+    '쌀빛그림화환으로 함께해 주시면 감사하겠습니다.',
+    '조문의 마음을 쌀빛그림화환으로 전해 주세요.',
+    '쌀빛그림화환은 신랑신부를 위한 웨딩액자 설치 후 쌀로 교환하여 혼주님 명의로 도움이 필요한 곳에 쌀을 기부해드리는 친환경 기부화환입니다.',
+    '쌀빛그림화환은 설치 후 쌀로 교환하여 주최 측 명의로 도움이 필요한 곳에 기부하는 친환경 기부화환입니다.',
+))
+_LEGACY_WREATH_ARIA = frozenset((
+    '쌀빛그림화환 주문하기', '쌀빛그림화환 안내 및 주문하기',
+))
+_LEGACY_WREATH_ALT = frozenset((
+    '쌀빛그림화환 안내 배너', '두 쌀빛그림화환 설치 예시',
+    '덕유산 향적봉 일출과 해바라기 쌀빛그림화환 설치 예시',
+    '일반 근조 A3 족자 · 쌀빛그림화환',
+))
+
+
+def normalize_published_wreath_copy(document):
+    """Decorate allowlisted brand copy without reserializing persisted page content."""
+    if '쌀빛그림화환' not in document:
+        return document
+    from html.parser import HTMLParser
+
+    class PromotionCopy(HTMLParser):
+        void = frozenset(('area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+                          'link', 'meta', 'param', 'source', 'track', 'wbr'))
+
+        def __init__(self):
+            super().__init__(convert_charrefs=False)
+            self.stack = []
+            self.edits = []
+            self.offsets = [0, *(m.end() for m in re.finditer('\n', document))]
+
+        def edit(self, start, value):
+            self.edits.append((start, start + len(value),
+                               value.replace('쌀빛그림화환', '액자쌀화환')))
+
+        def absolute(self):
+            line, column = self.getpos()
+            return self.offsets[line - 1] + column
+
+        def attribute(self, name, values):
+            raw = self.get_starttag_text()
+            # Preserve unrelated attributes, whitespace and URLs byte for byte.
+            for m in re.finditer(r"""(?:^|\s)""" + name + r"""\s*=\s*(["'])(.*?)\1""", raw):
+                if m[2] in values:
+                    self.edit(self.absolute() + m.start(2), m[2])
+                    break
+
+        def handle_starttag(self, tag, attrs):
+            cls = frozenset((dict(attrs).get('class') or '').split())
+            parent, parent_cls, _ = self.stack[-1] if self.stack else ('', frozenset(), False)
+            own_layout = parent == 'main' or parent == 'article' and {'obituary', 'classic'} <= parent_cls
+            root = own_layout and (tag in ('a', 'div') and 'wreath-promotion' in cls or
+                                    tag in ('a', 'section') and bool(cls & {'shop', 'products'}))
+            promo = root or bool(self.stack and self.stack[-1][2])
+            if root:
+                self.attribute('aria-label', _LEGACY_WREATH_ARIA)
+            if promo and tag == 'img' and (cls & {'sample', 'scroll-render'} or
+                                           not cls and parent in ('button', 'section')):
+                self.attribute('alt', _LEGACY_WREATH_ALT)
+            if tag not in self.void:
+                self.stack.append((tag, cls, promo))
+
+        def handle_startendtag(self, tag, attrs):
+            self.handle_starttag(tag, attrs)
+            if tag not in self.void:
+                self.handle_endtag(tag)
+
+        def handle_endtag(self, tag):
+            for i in range(len(self.stack) - 1, -1, -1):
+                if self.stack[i][0] == tag:
+                    del self.stack[i:]
+                    break
+
+        def handle_data(self, data):
+            if not self.stack or not self.stack[-1][2]:
+                return
+            tag, _, _ = self.stack[-1]
+            if tag not in ('h2', 'p', 'span'):
+                return
+            if tag == 'span' and not any('wreath-letter' in cls for _, cls, _ in self.stack):
+                return
+            if data.strip() in _LEGACY_WREATH_COPY:
+                self.edit(self.absolute(), data)
+
+    parser = PromotionCopy()
+    try:
+        parser.feed(document)
+        parser.close()
+    except (ValueError, IndexError, AssertionError):
+        return document
+    for start, end, value in reversed(sorted(parser.edits)):
+        document = document[:start] + value + document[end:]
+    return document
+
+
 def decorate_public_invitation(status, mime, raw):
     # Presentation-only at HTTP read time; persisted publication and order links are unchanged.
     if status != 200 or not mime or not mime.startswith('text/html') or not raw:
@@ -631,9 +732,9 @@ def decorate_public_invitation(status, mime, raw):
     if 'class="obituary classic"' in document:
         import erp_memorial_page
         document=erp_memorial_page.compact_header(document)
-    if not re.search(r'<(?:a|section|div)\b[^>]*\bclass=["\'](?:[^"\']*\s)?(?:wreath-promotion|shop|products)(?:\s[^"\']*)?["\']', document):
+    if not re.search(r'<(?:a|section|div)\b[^>]*\bclass\s*=\s*["\'](?:[^"\']*\s)?(?:wreath-promotion|shop|products)(?:\s[^"\']*)?["\']', document):
         return document.encode('utf-8')
-    return render.add_rice_gift_dock(document).encode('utf-8')
+    return render.add_rice_gift_dock(normalize_published_wreath_copy(document)).encode('utf-8')
 
 
 def dispatch(handler,method,path,root,origin,legacy,extract):
