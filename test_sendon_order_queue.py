@@ -42,7 +42,7 @@ class QueueTest(unittest.TestCase):
             self.assertEqual(sent,{'payapp:fixture':0,'staff:fixture':1,'job:fixture':1,'kakao-order:fixture':1})
 
     def test_transient_and_ambiguous_provider_outcomes(self):
-        env = {'SENDON_MODE':'live','SENDON_ID':'fixture','SENDON_API_KEY':'fixture','SENDON_ALIM_PROFILE_ID':'fixture-profile'}
+        env = {'SENDON_MODE':'live','SENDON_ID':'fixture','SENDON_API_KEY':'fixture','SENDON_ALIM_PROFILE_ID':'@fixture_profile'}
         for exception, state, code in (
             (HTTPError(queue.API,429,'',{},None),'queued','429'),
             (HTTPError(queue.API,503,'',{},None),'held','503'),
@@ -52,7 +52,7 @@ class QueueTest(unittest.TestCase):
                 raise exception
             self.assertEqual(queue.transmit(queue.STAFF,'01000000001',{},env=env,open_request=fail)[::2],(state,code))
 
-    def test_both_templates_send_with_verified_profile_id(self):
+    def test_both_templates_send_with_verified_kakao_channel_id(self):
         env = {'SENDON_MODE':'live','SENDON_ID':'fixture','SENDON_API_KEY':'fixture'}
         submitted = []
         def mocked(request, **kwargs):
@@ -70,7 +70,7 @@ class QueueTest(unittest.TestCase):
             return io.BytesIO(json.dumps({'code':200,'data':result}).encode())
         for template in (queue.STAFF, queue.CUSTOMER):
             self.assertEqual(queue.transmit(template,'01000000001',{},env=env,open_request=mocked)[0],'accepted')
-        self.assertEqual([r['sendProfileId'] for r in submitted],['profile-123','profile-123'])
+        self.assertEqual([r['sendProfileId'] for r in submitted],['@bellavita','@bellavita'])
         self.assertEqual([r['templateId'] for r in submitted],[queue.STAFF,queue.CUSTOMER])
 
     def test_absent_approved_profile_never_attempts_send(self):
