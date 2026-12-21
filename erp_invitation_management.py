@@ -189,8 +189,11 @@ def receipt_orders(root, start, end, page):
             if 'invitation_orders' in tables:
                 billing = """CASE WHEN json_valid(i.details)
                     THEN json_extract(i.details,'$.receipt_request.type') END"""
+                payment_method = """CASE WHEN json_valid(i.details)
+                    THEN json_extract(i.details,'$.payment_method') END"""
                 where = f"""substr(i.created,1,10) BETWEEN ? AND ?
                     AND i.state IN ('paid','bank_pending','cancelled','partial_cancel')
+                    AND {payment_method} = 'bank_transfer'
                     AND {billing} IN ('cash_phone','cash_business','invoice')"""
                 count = c.execute(f"SELECT COUNT(*) FROM invitation_orders i WHERE {where}",
                                   (start, end)).fetchone()[0]
