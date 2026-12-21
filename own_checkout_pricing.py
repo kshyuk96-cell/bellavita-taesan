@@ -39,7 +39,7 @@ def apply(product, slot):
 
 def public_copy(text, slot, order_url, kind=None):
     if str(slot) == '99000' and OWN_ORDER.search(order_url or ''):
-        return re.sub(r'(쌀빛그림화환 (?:주문|신청)하기|쌀빛그림화환 안내|화환 안내(?:🌾)?) · (?:99,000|110,000|120,000)원',
+        return re.sub(r'((?:쌀빛그림화환|액자쌀화환) (?:주문|신청)하기|(?:쌀빛그림화환|액자쌀화환) 안내|화환 안내(?:🌾)?) · (?:99,000|110,000|120,000)원',
                       rf'\g<1> · {current_base(99000, kind):,}원', text)
     return text
 
