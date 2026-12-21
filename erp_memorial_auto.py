@@ -11,12 +11,12 @@ import threading
 from pathlib import Path
 from PIL import Image, ImageOps
 
-RENDER_VERSION='memorial-approved-backing-birch23-stars44-name-only-v5'
+RENDER_VERSION='memorial-approved-backing-birch23-stars44-name-only-v6'
 ASSETS=Path(__file__).with_name('erp_invitation_assets')
 SCROLL_ASSETS=Path(__file__).with_name('wedding_scroll')/'assets'
 HY_GUNGSEO_SHA256='b41cef3386d034040704b1a143ef13a63c5b9f1ec4222a7579c1796ea05517f6'
 CONDOLENCE='하늘의 별이 되신 고인을\n추모하며 유가족 분들께\n깊은 위로의 마음을 전합니다'
-LEFT_SENDER='쌀빛그림화환\n임직원 일동'
+LEFT_SENDER='액자쌀화환\n임직원 일동'
 RIGHT_NAME_SCALE=1.5
 # Preserve the approved landscape frame/easel geometry.  The actual memorial
 # backing is 1124x1690; its white A3 opening is x134..984/y319..1509.
@@ -141,10 +141,10 @@ PROMOTION_CSS='''
 
 def promotional_html(parts,order_url,preview=False):
     e=lambda value:html.escape(str(value),quote=True)
-    start='<div class="wreath-promotion memorial-promotion">' if preview else '<a class="wreath-promotion memorial-promotion" href="'+e(order_url)+'" target="_blank" rel="noopener noreferrer" aria-label="쌀빛그림화환 주문하기">'
+    start='<div class="wreath-promotion memorial-promotion">' if preview else '<a class="wreath-promotion memorial-promotion" href="'+e(order_url)+'" target="_blank" rel="noopener noreferrer" aria-label="액자쌀화환 주문하기">'
     end='</div>' if preview else '</a>'
-    samples=''.join('<figure><div class="product"><img class="base" src="'+e(parts['BASE'])+'" alt=""><img class="frame-photo" src="'+e(parts['FRAME_'+side])+'" alt="'+('23번 자작나무 작품 액자' if side=='LEFT' else '44번 설악산 국립공원 울산바위 은하수 작품 액자')+'"><img class="scroll-render" src="'+e(parts['SCROLL_'+side])+'" alt="'+('일반 근조 A3 족자 · 쌀빛그림화환' if side=='LEFT' else '쌀빛 10kg 근조 A3 족자 · '+e(parts['senderRight']))+'"></div></figure>' for side in ['LEFT','RIGHT'])
-    return start+'<section class="wreath"><h2>쌀빛그림화환 안내</h2><div class="wreath-letter"><p><span>쌀빛그림화환은 고인을 추모하는 액자 설치 후</span><span>쌀로 교환하여 상주님 명의로 도움이 필요한 곳에</span><span>쌀을 기부해드리는 친환경 기부화환입니다.</span></p><p><span>화환으로 조문의 마음을 전하고자 하시는 분께서는</span><span>쌀빛그림화환으로 함께해 주시면 감사하겠습니다.</span></p></div><div class="samples">'+samples+'</div><span class="action order-action">쌀빛그림화환 주문하기</span></section>'+end
+    samples=''.join('<figure><div class="product"><img class="base" src="'+e(parts['BASE'])+'" alt=""><img class="frame-photo" src="'+e(parts['FRAME_'+side])+'" alt="'+('23번 자작나무 작품 액자' if side=='LEFT' else '44번 설악산 국립공원 울산바위 은하수 작품 액자')+'"><img class="scroll-render" src="'+e(parts['SCROLL_'+side])+'" alt="'+('일반 근조 A3 족자 · 액자쌀화환' if side=='LEFT' else '쌀빛 10kg 근조 A3 족자 · '+e(parts['senderRight']))+'"></div></figure>' for side in ['LEFT','RIGHT'])
+    return start+'<section class="wreath"><h2>액자쌀화환 안내</h2><div class="wreath-letter"><p><span>액자쌀화환은 고인을 추모하는 액자 설치 후</span><span>쌀로 교환하여 상주님 명의로 도움이 필요한 곳에</span><span>쌀을 기부해드리는 친환경 기부화환입니다.</span></p><p><span>화환으로 조문의 마음을 전하고자 하시는 분께서는</span><span>액자쌀화환으로 함께해 주시면 감사하겠습니다.</span></p></div><div class="samples">'+samples+'</div><span class="action order-action">액자쌀화환 주문하기</span></section>'+end
 
 
 def page(renderer,v,price,order_url,parts,og,url,preview=False):
@@ -153,6 +153,6 @@ def page(renderer,v,price,order_url,parts,og,url,preview=False):
     source=erp_memorial_page.page(renderer,v,price,order_url,'',og,url,preview)
     promotion=promotional_html(parts,order_url,preview)
     source,count=re.subn(r'<section class="products">.*?</section>',lambda _:promotion,source,count=1,flags=re.S)
-    if count!=1:raise ValueError('부고 안내 아래의 쌀빛그림화환 영역을 확인하세요.')
+    if count!=1:raise ValueError('부고 안내 아래의 액자쌀화환 영역을 확인하세요.')
     font_link='<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700&amp;family=Noto+Serif+KR:wght@400;500;600&amp;display=swap">'
     return source.replace('</style>',PROMOTION_CSS+'</style>').replace('</head>',font_link+'</head>')
