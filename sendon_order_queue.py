@@ -227,7 +227,7 @@ def list_jobs(db):
     return [dict(zip(keys, row)) for row in rows]
 
 
-def process(db, order_id, template, *, retry=False, env=None, open_request=None, rejected_recipient=None):
+def process(db, order_id, template, *, retry=False, env=None, open_request=None):
     env = os.environ if env is None else env
     if mode(env) == 'off':
         return False
@@ -235,20 +235,11 @@ def process(db, order_id, template, *, retry=False, env=None, open_request=None,
     if mode(env) == 'live':
         hold_pre_live(db, env)
     initial = 'failed' if retry else 'queued'
-    guard = ''
-    params = (now(), time.time()+60, order_id, template, initial, time.time())
-    if rejected_recipient is not None:
-        if not retry or not live_enabled(env):
-            return False
-        guard = ("AND recipient=? AND attempts=1 AND result_code='404' AND request_id IS NULL "
-                 "AND EXISTS (SELECT 1 FROM invitation_orders AS orders "
-                 "WHERE orders.id=sendon_order_queue.order_id AND orders.state='paid')")
-        params += (rejected_recipient,)
     with db:
-        item = db.execute(f"""UPDATE sendon_order_queue
+        item = db.execute("""UPDATE sendon_order_queue
             SET state='sending', started_at=?, completed_at=NULL, attempts=attempts+1, lease_until=?
-            WHERE order_id=? AND template=? AND state=? AND retry_at<=? {guard}
-            RETURNING recipient,variables,attempts""", params).fetchone()
+            WHERE order_id=? AND template=? AND state=? AND retry_at<=?
+            RETURNING recipient,variables,attempts""", (now(), time.time()+60, order_id, template, initial, time.time())).fetchone()
         if item and template == STAFF and live_enabled(env):
             import owner_alerts
             owner_alerts.setup(db)

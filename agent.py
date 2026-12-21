@@ -1590,9 +1590,6 @@ if __name__ == '__main__':
     owner_alerts.start(db)
     start_order_queue()
     sendon_order_queue.start(db)
-    if os.getenv('SENDON_RETRY_ORDER_ONCE'):
-        import sendon_retry_order_once
-        threading.Thread(target=sendon_retry_order_once.start, args=(db,), daemon=True).start()
     import erp_correction_pulse
     erp_correction_pulse.start()
     ThreadingHTTPServer((os.getenv('TAESAN_BIND', '127.0.0.1'), int(os.getenv('PORT', '8080'))),
