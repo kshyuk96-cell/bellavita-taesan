@@ -180,10 +180,10 @@ def page(renderer, v, price, order_url, sample, og, url, preview=False):
     source_url = _url(v.get('sourceUrl'))
     source = '<p class="obit-notice"><a class="text-link" href="' + e(source_url) + '" target="_blank" rel="noopener noreferrer">원본 부고장 보기 ↗</a></p>' if source_url else ''
     photo = _url(sample, relative=True)
-    product_photo = '<img src="' + e(photo) + '" alt="쌀빛그림화환 안내 배너">' if photo else ''
+    product_photo = '<img src="' + e(photo) + '" alt="액자쌀화환 안내 배너">' if photo else ''
     target = _url(order_url, relative=True)
-    action = '<a class="action" href="' + e(target) + '">쌀빛그림화환 주문하기 · ' + f'{int(price):,}' + '원</a>' if target and not preview else '<span class="action">주문 미리보기 · ' + f'{int(price):,}' + '원</span>'
-    products = '<section class="products"><h2>쌀빛그림화환</h2><p>조문의 마음을 쌀빛그림화환으로 전해 주세요.</p>' + product_photo + action + '<p class="notice">발인 시각은 배송 시각이 아닙니다. 실제 배송 일시와 빈소는 주문 접수 후 확인합니다.</p></section>'
+    action = '<a class="action" href="' + e(target) + '">액자쌀화환 주문하기 · ' + f'{int(price):,}' + '원</a>' if target and not preview else '<span class="action">주문 미리보기 · ' + f'{int(price):,}' + '원</span>'
+    products = '<section class="products"><h2>액자쌀화환</h2><p>조문의 마음을 액자쌀화환으로 전해 주세요.</p>' + product_photo + action + '<p class="notice">발인 시각은 배송 시각이 아닙니다. 실제 배송 일시와 빈소는 주문 접수 후 확인합니다.</p></section>'
     public_url = _url(url)
     share = '<div class="obit-share">' + _copy_button(public_url, '부고 링크 복사') + '<span class="copy-status" role="status" aria-live="polite"></span></div>' if public_url else '<div class="obit-share"><span class="copy-status" role="status" aria-live="polite"></span></div>'
     body = ('<p class="preview-notice">미리보기 · 결제 연결 비활성</p>' if preview else '') + '<header class="' + header_class + '">' + ('<p class="eyebrow">IN LOVING MEMORY</p>' if portrait else '') + portrait + '<h1>삼가 고인의 명복을 빕니다</h1></header><section class="deceased"><span>故</span><h2>' + e(name) + description + '</h2>' + death + '<p class="greeting">' + e(greeting) + '</p></section>' + family + '<section class="obit-section"><h3>장례 안내</h3><dl class="funeral-details">' + funeral + '</dl></section>' + directions + account_section + source + share + '<footer class="obit-footer">Bellavita<small>마음을 정성껏 전합니다</small></footer>' + products
