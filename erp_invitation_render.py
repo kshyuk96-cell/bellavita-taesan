@@ -93,7 +93,7 @@ def composite(v,kind,photos):
     boxes=[]
     if kind=='event':
         canvas=Image.open(ASSETS/'event-wreath-catalog.webp').convert('RGBA')
-        for offset,sender in ((0,'쌀빛그림화환'),(840,signature(v,kind))):
+        for offset,sender in ((0,'액자쌀화환'),(840,signature(v,kind))):
             paste_photo(canvas,photos.get('logo'),(273+offset,719,616+offset,945))
             if not photos.get('logo'):
                 boxes.append(fit_text(canvas,v['name'],(285+offset,760,602+offset,913),30,fill='#514329'))
@@ -104,7 +104,7 @@ def composite(v,kind,photos):
         return canvas,boxes
     base=Image.open(ASSETS/'rice-wreath-10kg.webp').convert('RGBA')
     canvas=Image.new('RGBA',(base.width*2,base.height),(0,0,0,0))
-    for n,sender in enumerate(('쌀빛그림화환',signature(v,kind))):
+    for n,sender in enumerate(('액자쌀화환',signature(v,kind))):
         one=base.copy()
         if n==0:paste_photo(one,photos.get('frame'),(94,34,634,391))
         draw=ImageDraw.Draw(one);draw.rectangle((234,479,507,867),fill='#f4e3c9',outline='#cfb887',width=2)
@@ -195,12 +195,12 @@ def product_name(v,kind):
 def message(v,kind,price,url):
     if kind=='memorial':
         _,date,clock=date_words(v)
-        return '\n\n'.join([v['name'],'삼가 고인의 명복을 빕니다.',f"빈소: {v['venue']} {v.get('funeralRoom','')}\n주소: {v['address']}\n발인: {date} {clock}",'상주: '+(v.get('mourners') or v.get('host') or '원본 확인'),url,f'쌀빛그림화환 안내 · {price:,}원','문의 031-8067-8580'])
+        return '\n\n'.join([v['name'],'삼가 고인의 명복을 빕니다.',f"빈소: {v['venue']} {v.get('funeralRoom','')}\n주소: {v['address']}\n발인: {date} {clock}",'상주: '+(v.get('mourners') or v.get('host') or '원본 확인'),url,f'액자쌀화환 안내 · {price:,}원','문의 031-8067-8580'])
     _,greeting,sign,_=words(v,kind);_,date,clock=date_words(v)
     hello=[line.strip() for line in greeting.splitlines() if line.strip()]
     greeting=(hello[0] if hello else '초대합니다.')+'\n'+(' '.join(hello[1:]) if len(hello)>1 else '귀한 걸음으로 함께해 주시면 감사하겠습니다.')
     lines=[greeting,f"🗓일시: {date} {clock}\n📍장소: {v['venue']}",sign,url,
-           f'🌾 화환 안내 · {price:,}원\n'+('본 예식홀은 3단화환 반입 불가합니다. ' if v.get('wreathRestriction') else '')+'축하의 마음을 쌀빛그림화환으로 전해 주세요.',
+           f'🌾 화환 안내 · {price:,}원\n'+('본 예식홀은 3단화환 반입 불가합니다. ' if v.get('wreathRestriction') else '')+'축하의 마음을 액자쌀화환으로 전해 주세요.',
            '행사 후 쌀로 교환해 도움이 필요한 곳에 기부하는 친환경 · ESG 화환입니다.','화환 문의 ☎ 031-8067-8580']
     import re
     return '\n\n'.join(re.sub(r'https?://[^\s]+','',line).strip() if line!=url else url for line in lines if line)
@@ -217,7 +217,7 @@ def add_rice_gift_dock(document, selector=".wreath-promotion, main > .shop, main
 @media print{.bv-gift-dock{display:none}}
 </style>'''
     style += '<style id="bv-invitation-action-priority">\nmain .ceremony-details .original-action,main .details .action.original{display:inline-flex;width:min(68%,248px);min-height:44px;margin:12px auto 0;padding:8px 12px;line-height:1.45;font-size:clamp(14px,3.65vw,16px);font-weight:600;background:transparent;color:#304737;border:1px solid #809184;white-space:normal;text-wrap:balance}\nmain .ceremony-details .original-action:hover,main .details .action.original:hover{background:#e3e9df;color:#304737}\nmain .wreath-promotion:not(.memorial-promotion) .order-action,main .shop .action{display:flex;align-items:center;justify-content:center;width:min(100%,438px);min-height:64px;margin:18px auto 0;padding:13px 12px;line-height:1.3;font-size:clamp(16px,4.45vw,21px);font-weight:750;white-space:normal;text-wrap:balance}\n</style>'
-    control = '<div class="bv-gift-dock" data-banner="' + html.escape(selector, quote=True) + '" hidden><a>쌀빛그림화환 (액자 쌀화환) 보내기</a></div>'
+    control = '<div class="bv-gift-dock" data-banner="' + html.escape(selector, quote=True) + '" hidden><a>액자쌀화환 보내기</a></div>'
     script = r'''<script>
 (() => {
   const dock = document.querySelector('.bv-gift-dock');
@@ -234,8 +234,8 @@ def add_rice_gift_dock(document, selector=".wreath-promotion, main > .shop, main
   const visibleOrder = banner.querySelector('.order-action, .order-link, .action');
   if (visibleOrder && visibleOrder.children.length === 0) {
     const prior = visibleOrder.textContent.trim();
-    const label = prior.match(/^(?:친환경 )?쌀빛그림화환\s*(?:주문하기|신청하기|주문서 열기)(.*)$/);
-    if (label) visibleOrder.textContent = '쌀빛그림화환 (액자 쌀화환) 주문하기' + label[1];
+    const label = prior.match(/^(?:친환경 )?(?:쌀빛\s*그림\s*화환(?:\s*\(\s*액자\s*쌀\s*화환\s*\))?|액자\s*쌀\s*화환)\s*(?:주문하기|신청하기|주문서 열기)(.*)$/);
+    if (label) visibleOrder.textContent = '액자쌀화환 주문하기' + label[1];
   }
   button.href = href;
   if (link.target === '_blank') { button.target = '_blank'; button.rel = 'noopener noreferrer'; }
@@ -283,11 +283,11 @@ def page(v,kind,price,order_url,sample,hero,og,url,preview=False):
     else:
         opening=f'<header class="masthead">BELLAVITA</header><section class="event-invite"><h1>{e(title)}</h1><p class="host">{e(sign)}</p><div class="greeting">{letter}</div>{details}</section>'
     donation=('신랑신부를 위한 웨딩액자 설치 후 쌀로 교환하여 혼주님 명의로' if kind=='wedding' else '행사장에 축하 액자를 전시하고, 행사 후 쌀로 교환하여 주최 측 명의로')+' 도움이 필요한 곳에 쌀을 기부해드리는 친환경 기부화환입니다.'
-    button=f'<span class="action">쌀빛그림화환 {"주문" if kind=="wedding" else "신청"}하기 · {price:,}원</span>'
-    sample_tag=f'<img class="sample" src="{e(sample)}" alt="두 쌀빛그림화환 설치 예시">'
+    button=f'<span class="action">액자쌀화환 {"주문" if kind=="wedding" else "신청"}하기 · {price:,}원</span>'
+    sample_tag=f'<img class="sample" src="{e(sample)}" alt="두 액자쌀화환 설치 예시">'
     # Wedding promotion is one link; event image opens a zoom dialog and CTA is a separate order link.
-    if kind=='wedding': shop=f'<a class="shop" href="{e(order_url)}"><section><h2>쌀빛그림화환 안내</h2><p>{e(donation)}</p>{sample_tag}{button}</section></a>'
-    else: shop=f'<section class="shop"><h2>쌀빛그림화환</h2><p>{e(donation)}</p><button class="sample-button" onclick="document.getElementById(\'zoom\').showModal()" aria-label="설치 예시 크게 보기">{sample_tag}</button><a class="order-link" href="{e(order_url)}">{button}</a></section>'
+    if kind=='wedding': shop=f'<a class="shop" href="{e(order_url)}"><section><h2>액자쌀화환 안내</h2><p>{e(donation)}</p>{sample_tag}{button}</section></a>'
+    else: shop=f'<section class="shop"><h2>액자쌀화환</h2><p>{e(donation)}</p><button class="sample-button" onclick="document.getElementById(\'zoom\').showModal()" aria-label="설치 예시 크게 보기">{sample_tag}</button><a class="order-link" href="{e(order_url)}">{button}</a></section>'
     if kind=='wedding':shop+='''<section style="padding:12px 20px"><button class="sample-button" onclick="document.getElementById('zoom').showModal()">설치 예시 크게 보기</button></section>'''
     zoom=f'<dialog id="zoom"><form method="dialog"><button>닫기</button></form><div class="zoom-scroll"><img src="{e(sample)}" alt="설치 예시 확대"></div></dialog>'
     return f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{e(title)}</title><meta property="og:type" content="website"><meta property="og:url" content="{e(url)}"><meta property="og:title" content="{e(ogtitle)}"><meta property="og:description" content="{e(date+' '+clock)}"><meta property="og:image" content="{e(og)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><style>
@@ -304,4 +304,4 @@ def event_page(v,price,order_url,sample,og,url,preview=False):
     greeting='<br>'.join(e(line) for line in (v.get('greeting') or '귀한 걸음으로 함께해 주시면 감사하겠습니다.').splitlines())
     return f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{e(v['name'])}</title><meta property="og:type" content="website"><meta property="og:url" content="{e(url)}"><meta property="og:title" content="{e(v['name'])}"><meta property="og:description" content="{e(date+' '+clock)}"><meta property="og:image" content="{e(og)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><style>{css}
 .clock{{display:block;white-space:nowrap}}.invite h1{{overflow-wrap:anywhere}}.note{{white-space:pre-line}}.original{{margin-top:20px}}.preview-note{{text-align:center;padding:10px;background:#fff3d8}}.apply{{text-decoration:none;text-align:center}}.event-address{{font-size:15px;line-height:1.7;margin-top:5px}}.sample-scroll img{{max-width:none}}
-</style></head><body><div class="page"><header class="masthead"><p class="wordmark">BELLAVITA</p><span class="mast-note">행사 초대장</span></header>{'<p class="preview-note">미리보기 · 주문 연결 비활성</p>' if preview else ''}<main><section class="invite"><div class="invite-inner"><div class="seal" aria-hidden="true"><i></i><i></i><i></i></div><h1>{e(v['name'])}</h1><p class="eyebrow">{e(v['host'])}</p><p class="welcome">{greeting}</p><div class="event-info"><div><span>일시</span><time datetime="{when.isoformat()}">{e(date)}<span class="clock">{e(clock)}</span></time></div><div><span>장소</span><div><p>{e(v['venue'])}</p><p class="event-address">{e(v['address'])}</p></div></div></div><p class="note">{e(v.get('note',''))}</p>{original}</div></section><section class="products"><div class="section-intro"><span class="shortline" aria-hidden="true"></span><h2>쌀빛그림화환</h2><p>행사장에 축하 액자를 전시하고, 행사 후 쌀로 교환해 주최 측 명의로 기부합니다.</p></div><button class="sample-image" type="button" onclick="document.getElementById('sample-preview').showModal()" aria-label="액자화환 설치 예시 크게 보기" aria-haspopup="dialog"><img src="{e(sample)}" width="1720" height="1518" alt="덕유산 향적봉 일출과 해바라기 쌀빛그림화환 설치 예시"></button><a class="apply order-link" href="{e(order_url)}">쌀빛그림화환 신청하기 · {price:,}원</a></section></main><footer><span class="wordmark">BELLAVITA</span><a href="tel:03180678580">문의 031-8067-8580</a></footer></div><dialog class="sample-preview" id="sample-preview"><div class="dialog-body"><form method="dialog"><button class="close" aria-label="미리보기 닫기">×</button></form><h2>액자화환 설치 예시</h2><p class="swipe-note">좌우로 밀어 두 샘플을 확인할 수 있습니다.</p><div class="sample-scroll" tabindex="0"><img src="{e(sample)}" width="1720" height="1518" alt="설치 예시 확대"></div></div></dialog></body></html>'''
+</style></head><body><div class="page"><header class="masthead"><p class="wordmark">BELLAVITA</p><span class="mast-note">행사 초대장</span></header>{'<p class="preview-note">미리보기 · 주문 연결 비활성</p>' if preview else ''}<main><section class="invite"><div class="invite-inner"><div class="seal" aria-hidden="true"><i></i><i></i><i></i></div><h1>{e(v['name'])}</h1><p class="eyebrow">{e(v['host'])}</p><p class="welcome">{greeting}</p><div class="event-info"><div><span>일시</span><time datetime="{when.isoformat()}">{e(date)}<span class="clock">{e(clock)}</span></time></div><div><span>장소</span><div><p>{e(v['venue'])}</p><p class="event-address">{e(v['address'])}</p></div></div></div><p class="note">{e(v.get('note',''))}</p>{original}</div></section><section class="products"><div class="section-intro"><span class="shortline" aria-hidden="true"></span><h2>액자쌀화환</h2><p>행사장에 축하 액자를 전시하고, 행사 후 쌀로 교환해 주최 측 명의로 기부합니다.</p></div><button class="sample-image" type="button" onclick="document.getElementById('sample-preview').showModal()" aria-label="액자화환 설치 예시 크게 보기" aria-haspopup="dialog"><img src="{e(sample)}" width="1720" height="1518" alt="덕유산 향적봉 일출과 해바라기 액자쌀화환 설치 예시"></button><a class="apply order-link" href="{e(order_url)}">액자쌀화환 신청하기 · {price:,}원</a></section></main><footer><span class="wordmark">BELLAVITA</span><a href="tel:03180678580">문의 031-8067-8580</a></footer></div><dialog class="sample-preview" id="sample-preview"><div class="dialog-body"><form method="dialog"><button class="close" aria-label="미리보기 닫기">×</button></form><h2>액자화환 설치 예시</h2><p class="swipe-note">좌우로 밀어 두 샘플을 확인할 수 있습니다.</p><div class="sample-scroll" tabindex="0"><img src="{e(sample)}" width="1720" height="1518" alt="설치 예시 확대"></div></div></dialog></body></html>'''
