@@ -558,9 +558,10 @@ def normalize_order(product, fields):
             'venue': installation_venue(product), 'address': product['address'],
             'event_time': product['event_time'], 'amount': amount, 'source': product.get('source', ''),
             'payment_method': payment_method}
-    requested_receipt = receipt_request(fields)
-    if requested_receipt:
-        order['receipt_request'] = requested_receipt
+    if payment_method == 'bank_transfer':
+        requested_receipt = receipt_request(fields)
+        if requested_receipt:
+            order['receipt_request'] = requested_receipt
     if product.get('delivery_date'):
         order['delivery_date'] = dt.date.fromisoformat(product['delivery_date']).isoformat()
     return order
