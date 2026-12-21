@@ -65,47 +65,50 @@ class CheckoutIntegration(unittest.TestCase):
             ).fetchall()
         self.assertEqual([row[0] for row in dates], ['2097-12-30']*2)
 
-    def test_wedding_receipt_uses_seoul_ceremony_time_only_with_approved_template(self):
+    def test_customer_wedding_receipt_fills_existing_date_variable_with_ceremony(self):
         env = dict(SENDON_MODE='live', SENDON_ID='fixture', SENDON_API_KEY='fixture',
                    SENDON_LIVE_START_AT='2020-01-01T00:00:00+00:00',
-                   SENDON_ALIM_PROFILE_ID='fixture-profile')
+                   SENDON_ALIM_PROFILE_ID='fixture-profile',
+                   INVITATION_STAFF_NOTIFY_PHONES='01000000001')
+
+        submitted = []
+        def sendon(request, **kwargs):
+            self.assertEqual(request.get_method(), 'POST')
+            submitted.append(json.loads(request.data))
+            return io.BytesIO(b'{"code":200,"data":{"groupId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}')
+
         self.product.update(title='가상 결혼식', event_time='2097-12-31T15:30:00+00:00',
                             delivery_date='2097-12-30')
-        submitted = []
-        template = {
-            'id': 'fixture-wedding-template', 'templateName': queue.WEDDING_TEMPLATE_NAME,
-            'templateContent': '#{고객명}님 주문번호 #{주문번호} 상품명 #{상품명}\n'
-                               '예식일시: #{예식일시}\n결제상태: #{결제상태}',
-        }
+        order_id = 'a'*32
+        self.start(order_id, 'bank_transfer')
+        management.confirm_deposit(self.root, {'sourceId':'payapp:'+order_id})
+        with self.connect() as db:
+            self.assertTrue(queue.process(db, order_id, queue.CUSTOMER, env=env, open_request=sendon))
+            self.assertFalse(queue.process(db, order_id, queue.CUSTOMER, env=env, open_request=sendon))
+            self.assertTrue(queue.process(db, order_id, queue.STAFF, env=env, open_request=sendon))
 
-        def sendon(request, **kwargs):
-            if request.get_method() == 'POST':
-                submitted.append(json.loads(request.data))
-                data = {'groupId': 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'}
-            elif request.full_url.endswith(queue.PROFILE_PATH):
-                data = {'sendProfiles': [{'id':'fixture-profile','status':'ACTIVE',
-                                          'profileStatus':'ACTIVATED'}]}
-            else:
-                self.assertTrue(request.full_url.endswith('/fixture-profile/templates'))
-                data = {'templates': [{'id':key,'status':'APPROVED'} for key in (queue.STAFF, queue.CUSTOMER)]
-                                     + [template]}
-            return io.BytesIO(json.dumps({'code':200,'data':data}).encode())
-
-        for order_id, status in [('a'*32, 'IN_REVIEW'), ('b'*32, 'APPROVED')]:
-            template['status'] = status
+        self.product.pop('delivery_date')
+        for order_id, title, event_time in (
+            ('b'*32, '가상 결혼식', '2098-01-01T13:10:00+09:00'),
+            ('c'*32, '가상 부고', '2098-01-01T12:30:00+09:00'),
+            ('d'*32, '가상 결혼식', '2098-01-01'),
+        ):
+            self.product.update(title=title, event_time=event_time)
             self.start(order_id, 'bank_transfer')
             management.confirm_deposit(self.root, {'sourceId':'payapp:'+order_id})
             with self.connect() as db:
                 self.assertTrue(queue.process(db, order_id, queue.CUSTOMER, env=env, open_request=sendon))
-                self.assertFalse(queue.process(db, order_id, queue.CUSTOMER, env=env, open_request=sendon))
 
-        original, wedding = submitted
-        self.assertEqual(original['templateId'], queue.CUSTOMER)
-        self.assertEqual(original['to'][0]['variables']['#{배송일}'], '2097-12-30')
-        self.assertNotIn('#{예식일시}', original['to'][0]['variables'])
-        self.assertEqual(wedding['templateId'], 'fixture-wedding-template')
-        self.assertEqual(wedding['to'][0]['variables']['#{예식일시}'], '2098-01-01 00:30')
-        self.assertNotIn('#{배송일}', wedding['to'][0]['variables'])
+        actual = [(payload['templateId'], payload['to'][0]['variables']['#{배송일}'])
+                  for payload in submitted]
+        self.assertEqual(actual, [
+            (queue.CUSTOMER, '2098-01-01 00:30'),
+            (queue.STAFF, '2097-12-30'),
+            (queue.CUSTOMER, '2098-01-01 13:10'),
+            (queue.CUSTOMER, '확인 필요'),
+            (queue.CUSTOMER, '확인 필요'),
+        ])
+        self.assertTrue(all('#{예식일시}' not in payload['to'][0]['variables'] for payload in submitted))
 
     def test_card_and_wallet_callbacks_replay_without_duplicate_jobs(self):
         for index, gateway_kind in enumerate(('card','wallet'),1):

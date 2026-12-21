@@ -15,7 +15,6 @@ from sendon_relay import SEND_PATH, request_for
 
 STAFF = 'STAFF_NEW_ORDER'
 CUSTOMER = 'CUSTOMER_ORDER_RECEIPT'
-WEDDING_TEMPLATE_NAME = '자체상품 주문 고객용 예식일시 안내'
 API = 'https://api.sendon.io/v2/messages/kakao/alim-talk'
 PROFILE_PATH = '/v2/messages/kakao/send-profiles'
 PROFILE_ID = re.compile(r'[A-Za-z0-9_-]{1,120}')
@@ -193,31 +192,16 @@ def approved_catalog(env, *, open_request=None):
     return catalog
 
 
-def template_variables(template):
-    fields = ('templateContent', 'templateTitle', 'templateSubtitle', 'templateExtra', 'buttons')
-    payload = json.dumps([template.get(field) for field in fields], ensure_ascii=False)
-    return set(re.findall(r'#\{([^{}]+)\}', payload))
-
-
-def wedding_template(templates):
-    required = {'고객명', '주문번호', '상품명', '예식일시', '결제상태'}
-    matches = [code for code, item in templates.items()
-               if item.get('templateName') == WEDDING_TEMPLATE_NAME
-               and '예식일시: #{예식일시}' in (item.get('templateContent') or '')
-               and template_variables(item) == required]
-    return matches[0] if len(matches) == 1 else ''
-
-
 def catalog_audit(env):
     profile, channel, templates = approved_catalog(env)
-    wedding = wedding_template(templates)
-    return {'profile':profile,'channel':channel,'weddingTemplateApproved':bool(wedding),
+    return {'profile':profile,'channel':channel,
             'templates':{code:{'status':templates[code]['status'],
-                               'variables':sorted(template_variables(templates[code]))}
-                         for code in (STAFF, CUSTOMER, wedding) if code}}
+                               'variables':sorted(set(re.findall(r'#\{([^{}]+)\}',json.dumps({
+                                   key:templates[code].get(key) for key in ('templateContent','templateTitle','templateSubtitle','templateExtra','buttons')
+                               }, ensure_ascii=False))))} for code in (STAFF,CUSTOMER)}}
 
 
-def transmit(template, recipient, variables, *, ceremony='', env=None, open_request=None):
+def transmit(template, recipient, variables, *, env=None, open_request=None):
     env = os.environ if env is None else env
     if mode(env) == 'off':
         return 'held', '', 'MODE_OFF', '발송 모드 꺼짐'
@@ -229,18 +213,10 @@ def transmit(template, recipient, variables, *, ceremony='', env=None, open_requ
         return 'sent', '', 'SIMULATED', '모의 발송'
     auth = base64.b64encode(f"{env['SENDON_ID']}:{env['SENDON_API_KEY']}".encode()).decode()
     configured = env.get('SENDON_ALIM_PROFILE_ID', '').strip()
-    profile = configured if PROFILE_ID.fullmatch(configured) else ''
-    templates = {}
-    if not profile or (template == CUSTOMER and ceremony):
-        try:
-            profile, _, templates = approved_catalog(env, open_request=open_request)
-        except CatalogUnavailable:
-            if not profile:
-                return 'queued', '', 'CATALOG_UNAVAILABLE', '센드온 승인 채널·템플릿 조회가 필요합니다.'
-    if template == CUSTOMER and ceremony and (wedding := wedding_template(templates)):
-        template = wedding
-        variables = {**variables, '예식일시': ceremony}
-        variables.pop('배송일', None)
+    try:
+        profile = configured if PROFILE_ID.fullmatch(configured) else approved_catalog(env, open_request=open_request)[0]
+    except CatalogUnavailable:
+        return 'queued', '', 'CATALOG_UNAVAILABLE', '센드온 승인 채널·템플릿 조회가 필요합니다.'
     body = {
         'sendProfileId':profile, 'templateId':template, 'useCredit':True,
         'to':[{'phone':recipient, 'variables':{f'#{{{key}}}':str(value) for key, value in variables.items()}}],
@@ -313,14 +289,16 @@ def process(db, order_id, template, *, retry=False, env=None, open_request=None)
                 return True
     if not item:
         return False
-    stored_recipient, variables, attempts = item
+    stored_recipient, variables_json, attempts = item
     if template != STAFF:
         recipient = stored_recipient
-    ceremony = wedding_datetime(db, order_id) if (
-        template == CUSTOMER and live_enabled(env) and re.fullmatch(r'[a-f0-9]{32}', order_id)
-    ) else ''
-    state, request_id, code, reason = transmit(template, recipient, json.loads(variables),
-                                               ceremony=ceremony, env=env, open_request=open_request)
+    variables = json.loads(variables_json)
+    if template == CUSTOMER and re.fullmatch(r'[a-f0-9]{32}', order_id):
+        ceremony = wedding_datetime(db, order_id)
+        if ceremony:
+            variables['배송일'] = ceremony
+    state, request_id, code, reason = transmit(template, recipient, variables,
+                                               env=env, open_request=open_request)
     if state == 'queued' and attempts >= 3:
         state = 'failed'
     with db:
