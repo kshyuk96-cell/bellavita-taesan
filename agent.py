@@ -1347,7 +1347,7 @@ class Handler(BaseHTTPRequestHandler):
         config = checkout.payment_config()
         origin = os.getenv('TAESAN_PUBLIC_URL', '').rstrip('/')
         if not checkout.payment_enabled(job) or not all(checkout.bank_config().values()) or not invitation.https_url(origin):
-            return self.order_message('현재 결제를 이용할 수 없어요. 문의 031-8067-8580', 503, back=True)
+            return self.order_message(f'현재 결제를 이용할 수 없어요. 문의 {checkout.ORDER_CONTACT_PHONE}', 503, back=True)
         if self.headers.get('Origin') not in (None, origin):
             return self.order_message('주문서를 다시 열고 결제하기를 눌러 주세요.', 403, back=True)
         try:
@@ -1356,7 +1356,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.order_message(str(error), 422, back=True)
         except Exception as error:
             print('초대장 결제 연결 실패:', type(error).__name__, file=sys.stderr, flush=True)
-            return self.order_message('결제 요청 상태를 확인해 주세요. 문의 031-8067-8580', 502)
+            return self.order_message(f'결제 요청 상태를 확인해 주세요. 문의 {checkout.ORDER_CONTACT_PHONE}', 502)
         self.send_response(303)
         self.send_header('Location', location)
         self.send_header('Cache-Control', 'no-store')

@@ -26,6 +26,7 @@ ORDER_PATH = re.compile(r'/i/([a-f0-9]{32})/(93500|99000)/order')
 RECEIPT_PATH = re.compile(r'/invitation-orders/([a-f0-9]{32})/receipt')
 ADMIN_PATH = re.compile(r'/invitation-orders/admin/([0-9]{10})/([a-f0-9]{64})')
 TEMPLATE = Path(__file__).with_name('checkout.html')
+ORDER_CONTACT_PHONE = '010-5393-4624'
 ARTWORK = Path(__file__).with_name('assets') / 'checkout'
 MEMORIAL_ARTWORK = Path(__file__).with_name('erp_invitation_assets')
 SCROLL_ARTWORK = Path(__file__).with_name('wedding_scroll') / 'assets'
@@ -52,13 +53,13 @@ MEMORIAL_MESSAGES = (
 PRODUCT_DETAIL_SECTION = '''<section>
 <button class="detail-open" type="button" id="open-detail">상세설명 보기</button>
 </section>'''
-PRODUCT_DETAIL_DIALOG = '''<dialog class="product-detail" id="product-detail" aria-labelledby="detail-title">
+PRODUCT_DETAIL_DIALOG = f'''<dialog class="product-detail" id="product-detail" aria-labelledby="detail-title">
 <div class="detail-head"><h2 id="detail-title">상품 설명</h2><form method="dialog"><button>닫기</button></form></div>
 <div class="detail-content">
 <p><strong>액자쌀화환 관련</strong></p>
 <p>신청해주신 액자쌀화환은 친환경 웨딩갤러리를 만들기 위해 액자를 설치하고<br>예식 후 쌀로 교환하여 혼주님께 드리거나 필요한 시설에 기부합니다.</p>
-<p>필요한 웨딩액자나 작품액자는 준비된 액자를 사용하니<br>전화나 문자를 이용하시거나 주문시스템에서 시청하시면 됩니다.</p>
-<p>문의 전화 031-8067-8580</p>
+<p>필요한 웨딩액자나 작품액자는 준비된 액자를 사용하니<br>전화나 문자를 이용하시거나 주문시스템에서 신청하시면 됩니다.</p>
+<p>문의 전화 {ORDER_CONTACT_PHONE}</p>
 <img src="https://bellavita1004.blogpay.io/img/editor/bellavita1004/temp/0524251001759278768.jpg" alt="액자쌀화환 상세 안내" loading="lazy">
 </div>
 </dialog>'''
@@ -478,12 +479,12 @@ def render(product, action, can_pay):
     page=Template(TEMPLATE.read_text(encoding='utf-8')).substitute(
         escaped, action=escape(action), groups=''.join(groups), pictures=pictures,
         base=str(product['price']), base_display=f'{product["price"]:,}',
-        accepted_price=product['price'],
+        accepted_price=product['price'], contact_phone=ORDER_CONTACT_PHONE,
         attempt=secrets.token_hex(16),
         button_state='' if can_pay else 'disabled', can_submit='true' if can_pay else 'false',
         detail_section='' if memorial_checkout else PRODUCT_DETAIL_SECTION,
         detail_dialog='' if memorial_checkout else PRODUCT_DETAIL_DIALOG,
-        notice=('<p class="hint order-notice" style="white-space:pre-line">'+escape(str(product['orderNotice']))+'</p>' if product.get('orderNotice') else '')+('' if can_pay else '<p class="hint">현재 결제를 이용할 수 없습니다. 문의 031-8067-8580</p>'))
+        notice=('<p class="hint order-notice" style="white-space:pre-line">'+escape(str(product['orderNotice']))+'</p>' if product.get('orderNotice') else '')+('' if can_pay else f'<p class="hint">현재 결제를 이용할 수 없습니다. 문의 {ORDER_CONTACT_PHONE}</p>'))
     if memorial_checkout:
         page=page.replace('웨딩액자','액자').replace('축하 문구','근조 문구').replace('신청해주신 액자쌀화환은 친환경 웨딩갤러리를 만들기 위해 액자를 설치하고<br>예식 후 쌀로 교환하여 혼주님께 드리거나 필요한 시설에 기부합니다.','조문의 마음을 전하는 액자쌀화환입니다.<br>선택한 상품과 빈소 정보를 확인해 주세요.')
     return page
@@ -607,7 +608,7 @@ def payapp_request(config, order_id, order, origin):
     with build_opener(NoRedirect).open(request, timeout=12) as reply:
         result = parse_qs(reply.read(32768).decode('utf-8'))
     if result.get('state') != ['1']:
-        raise ValueError('결제창을 열지 못했어요. 문의 031-8067-8580')
+        raise ValueError(f'결제창을 열지 못했어요. 문의 {ORDER_CONTACT_PHONE}')
     number, url = result['mul_no'][0], result['payurl'][0]
     parsed = urlsplit(url)
     if not re.fullmatch(r'[0-9]{1,20}', number) or parsed.scheme not in ('http', 'https') or (
@@ -648,8 +649,8 @@ def start_order(db, job, price, product, fields, origin, config):
             if row['state'] in ('paid', 'cancelled', 'partial_cancel'):
                 return f'/invitation-orders/{attempt}/receipt'
             if row['state'] == 'failed':
-                raise ValueError('결제창을 열지 못했어요. 문의 031-8067-8580')
-            raise ValueError('결제 요청을 확인하고 있어요. 문의 031-8067-8580')
+                raise ValueError(f'결제창을 열지 못했어요. 문의 {ORDER_CONTACT_PHONE}')
+            raise ValueError(f'결제 요청을 확인하고 있어요. 문의 {ORDER_CONTACT_PHONE}')
         initial = 'bank_pending' if order['payment_method'] == 'bank_transfer' else 'requesting'
         connection.execute('INSERT INTO invitation_orders VALUES (?,?,?,?,?,?,NULL,NULL)',
                            (attempt, job, int(price), dt.datetime.now(SEOUL).isoformat(), details, initial))
