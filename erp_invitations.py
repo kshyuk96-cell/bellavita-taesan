@@ -780,6 +780,44 @@ def decorate_public_invitation(status, mime, raw):
     return render.add_rice_gift_dock(normalize_published_wreath_copy(document)).encode('utf-8')
 
 
+def same_wedding_own_product_redirect(worker, name):
+    """One approved wedding and exact own-checkout price pair; no manifest writes."""
+    if name not in ('93500.html', '99000.html'):
+        return None
+    if dt.datetime.now(render.SEOUL).date() > dt.date(2027, 1, 9):
+        return None
+    old_key = '825031a9a1ce74a4a701d8e949f2d9e9'
+    target_key = 'c10012f36769ece9869e39da3dd9ba8c'
+    checkout_key = '34176ac8d4dc70432cee847321f50ba3'
+    try:
+        manifest = erp_invitation_library.state(worker.checkout_root)
+        old, target = manifest.get(old_key), manifest.get(target_key)
+        if not old or old.get('id') != old_key or old.get('kind') != 'wedding' or old.get('external'):
+            return None
+        if (not target or target.get('id') != target_key or target.get('kind') != 'wedding'
+                or target.get('date') != '2027-01-09' or target.get('external') or target.get('orderOnly')
+                or not erp_invitation_library.status(target)['operating']
+                or erp_invitation_library.status(target)['salesStopped']):
+            return None
+        links = target.get('links', [])
+        if len(links) != 2:
+            return None
+        for price in (93500, 99000):
+            expected_order = f'{worker.origin}/i/{checkout_key}/{price}/order'
+            price_links = [v for v in links if v.get('price') == price]
+            if len(price_links) != 1 or price_links[0].get('orderUrl') != expected_order:
+                return None
+            page_code, _, page = worker.public(target_key, f'{price}.html')
+            if page_code != 200 or not page:
+                return None
+            hrefs = erp_invitation_library.html.fromstring(page).xpath('//a/@href')
+            if hrefs.count(expected_order) != 1:
+                return None
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return None
+    return f'/erp/i/{target_key}/{name}'
+
+
 def dispatch(handler,method,path,root,origin,legacy,extract):
     """Return True when consumed. Invoke before existing do_GET/do_POST routes."""
     legacy_page=re.fullmatch(r'/i/([a-f0-9]{32})/(93500\.html|99000\.html)',path)
@@ -792,7 +830,21 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     if not path.startswith(('/erp/invitations/','/erp/i/','/erp/ai/')):return False
     public=re.fullmatch(r'/erp/i/([a-f0-9]{32})/(93500\.html|99000\.html|thumbnail\.jpg|sample\.webp|hero\.webp|checkout-photo\.webp)',path)
     if public and method in ('GET','HEAD'):
-        status,mime,raw=engine(root,origin,legacy,extract).public(*public.groups())
+        worker=engine(root,origin,legacy,extract)
+        key,name=public.groups()
+        status,mime,raw=worker.public(key,name)
+        if (status == 410 and key == '825031a9a1ce74a4a701d8e949f2d9e9'
+                and name == '99000.html'
+                and worker.origin == 'https://bellavita-taesan-test.onrender.com'):
+            redirect = same_wedding_own_product_redirect(worker, name)
+            if redirect:
+                handler.send_response(302)
+                handler.send_header('Location', redirect)
+                handler.send_header('Cache-Control', 'no-store')
+                handler.send_header('Referrer-Policy', 'no-referrer')
+                handler.send_header('Content-Length','0')
+                handler.end_headers()
+                return True
         raw=decorate_public_invitation(status,mime,raw)
         handler.send_response(status);handler.send_header('Cache-Control','no-store')
         handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
