@@ -86,7 +86,7 @@ structure의 message는 원문에 기반한 짧은 요청 요약과 예상 변�
 """
 
 
-def db():
+def db(*, startup=False):
     connection = sqlite3.connect(ROOT / 'state.sqlite3', timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute('''CREATE TABLE IF NOT EXISTS jobs (
@@ -104,6 +104,8 @@ def db():
     connection.execute('''CREATE TABLE IF NOT EXISTS invitation_input (
         owner TEXT PRIMARY KEY, expires REAL NOT NULL, details TEXT NOT NULL)''')
     checkout.setup(connection)
+    if startup:
+        checkout.payapp_method_metadata.setup(connection)
     delivery_routes.setup(connection)
     owner_alerts.setup(connection)
     staff_features.setup(connection)
@@ -1571,7 +1573,7 @@ if __name__ == '__main__':
     import sendon_order_queue
     from contextlib import closing
     try:
-        with closing(db()) as notification_db:
+        with closing(db(startup=True)) as notification_db:
             print('SENDON_QUEUE_AUDIT '+json.dumps(sendon_order_queue.audit(notification_db, os.environ)), flush=True)
     except Exception as error:
         print('SENDON_QUEUE_AUDIT '+json.dumps({'databaseReady':False,'errorType':type(error).__name__}), flush=True)

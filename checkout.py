@@ -19,6 +19,7 @@ from lxml import html
 from blogpay import NoRedirect
 from scroll_sender import split_sender
 from order_operations import stage_paid
+import payapp_method_metadata
 import own_checkout_pricing
 
 SEOUL = ZoneInfo('Asia/Seoul')
@@ -715,4 +716,6 @@ def receive_payment(db, fields, config):
     if state == 'paid':
         import sendon_order_queue
         sendon_order_queue.enqueue(db, attempt, json.loads(row['details']), customer=True)
+    if row['state'] in ('requesting', 'waiting') and json.loads(row['details']).get('payment_method') == 'payapp':
+        payapp_method_metadata.remember(connection, attempt, number, fields.get('pay_type'), incoming)
     return True

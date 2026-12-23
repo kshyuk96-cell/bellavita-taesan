@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sqlite3
+import payapp_method_metadata
 import erp_invitation_order_edits as order_edits
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -228,8 +229,11 @@ def query(worker,root,params):
             count=c.execute('SELECT COUNT(*) FROM invitation_orders WHERE substr(created,1,10)>=? AND substr(created,1,10)<=? AND id NOT IN (SELECT value FROM json_each(?))',(start,end,excluded)).fetchone()[0]
             pages=max(1,(count+499)//500)
             rows=c.execute("SELECT i.*,o.order_number AS legacy_order_number FROM invitation_orders i LEFT JOIN order_operations o ON replace(o.id,'-','')=i.id WHERE substr(i.created,1,10)>=? AND substr(i.created,1,10)<=? AND i.id NOT IN (SELECT value FROM json_each(?)) AND (?='' OR 'payapp:'||i.id=?) ORDER BY i.created DESC LIMIT 500 OFFSET ?",(start,end,excluded,target,target,0 if target else (page-1)*500)).fetchall()
+            methods=payapp_method_metadata.page_methods(c,rows)
             for row in rows:
                 d=order_edits.apply(paid_order(row),edits)
+                method=methods.get((row['id'],row['payment_number']))
+                if method and d.get('paymentMethod')=='payapp':d['confirmedPaymentMethod']=method
                 if not params.get('id') or d['id']==params['id'][0]:orders.append(d)
         except sqlite3.OperationalError:warnings.append('자체 주문 원장이 아직 없습니다.')
         finally:c.close()
