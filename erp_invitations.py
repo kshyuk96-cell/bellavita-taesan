@@ -584,9 +584,9 @@ class Engine:
         finally:
             with LOCK:self.active.discard(key)
 
-    def public(self,key,name):
+    def public(self,key,name,*,customer_cta=False):
         if not re.fullmatch(r'[a-f0-9]{32}',key) or name not in ('93500.html','99000.html','thumbnail.jpg','sample.webp','hero.webp','checkout-photo.webp'):return 404,None,None
-        managed=erp_invitation_library.public(self.checkout_root,key,name)
+        managed=erp_invitation_library.public(self.checkout_root,key,name,customer_cta=customer_cta)
         if managed:return managed
         folder=self.root/'public'/key
         try:result=json.loads((folder/'result.json').read_text())
@@ -618,7 +618,7 @@ class Engine:
                 kind=json.loads(job['input']).get('kind') if job else None
             raw=own_checkout_pricing.public_product_price(own_checkout_pricing.public_copy(raw.decode(),slot,order_url,kind),self.root,order_url).encode()
             if result.get('jobId')==key:
-                raw=erp_invitation_library.public_metadata(raw.decode(),key,name,{'id':key,'links':result.get('items')}).encode()
+                raw=erp_invitation_library.public_metadata(raw.decode(),key,name,{'id':key,'links':result.get('items')},customer_cta=customer_cta).encode()
         return 200,('text/html; charset=utf-8' if name.endswith('.html') else 'image/jpeg' if name.endswith('.jpg') else 'image/webp'),raw
 
 
@@ -995,7 +995,7 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     """Return True when consumed. Invoke before existing do_GET/do_POST routes."""
     legacy_page=re.fullmatch(r'/i/([a-f0-9]{32})/(93500\.html|99000\.html)',path)
     if legacy_page and method in ('GET','HEAD'):
-        worker=engine(root,origin,legacy,extract);reply=erp_invitation_library.public(root,*legacy_page.groups())
+        worker=engine(root,origin,legacy,extract);reply=erp_invitation_library.public(root,*legacy_page.groups(),customer_cta=True)
         if reply:
             status,mime,raw=reply;raw=decorate_public_invitation(status,mime,raw);handler.send_response(status);handler.send_header('Content-Type',mime);handler.send_header('Cache-Control','no-store');handler.send_header('Content-Length',str(len(raw)));handler.end_headers()
             if method!='HEAD':handler.wfile.write(raw)
@@ -1005,7 +1005,7 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     if public and method in ('GET','HEAD'):
         worker=engine(root,origin,legacy,extract)
         key,name=public.groups()
-        status,mime,raw=worker.public(key,name)
+        status,mime,raw=worker.public(key,name,customer_cta=True)
         if (status == 410 and key == '825031a9a1ce74a4a701d8e949f2d9e9'
                 and name == '99000.html'
                 and worker.origin == 'https://bellavita-taesan-test.onrender.com'):
