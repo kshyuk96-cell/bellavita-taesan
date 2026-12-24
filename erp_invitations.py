@@ -512,6 +512,7 @@ class Engine:
         share=origin
         if data.get('orderMode')=='invitation-checkout':
             share=erp_invitation_library.own_page_base(self.origin,row['public_id'],data['orderMode'],result['items'])+'/erp/i/'+row['public_id']
+        hero_base = '/erp/i/'+row['public_id'] if data['kind']=='wedding' and share != origin else origin
         values=data['values']
         hall = hall_lookup(self,values.get('venue'),values.get('address')) if data['kind']=='memorial' else None
         if data['kind']=='memorial':
@@ -520,7 +521,7 @@ class Engine:
             self.check_cancelled(key)
             price=item['price'];url=share+f'/{price}.html'
             amount=own_checkout_pricing.current_base(price,data['kind']) if data.get('orderMode')=='invitation-checkout' else price
-            documents[f'{price}.html']=render.page(values,data['kind'],amount,item['orderUrl'],json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else origin+'/sample.webp',origin+'/hero.webp' if assets['hero.webp'] else '',share+'/thumbnail.jpg',url)
+            documents[f'{price}.html']=render.page(values,data['kind'],amount,item['orderUrl'],json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else origin+'/sample.webp',hero_base+'/hero.webp' if assets['hero.webp'] else '',share+'/thumbnail.jpg',url)
             if hall:
                 documents[f'{price}.html']=mark_hall(documents[f'{price}.html'],hall)
             items.append({**item,'url':url,'message':render.message(data['values'],data['kind'],amount,url)})
