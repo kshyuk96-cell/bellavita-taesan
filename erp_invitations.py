@@ -780,6 +780,28 @@ def decorate_public_invitation(status, mime, raw):
     return render.add_rice_gift_dock(normalize_published_wreath_copy(document)).encode('utf-8')
 
 
+def decorate_verified_venue(key, name, status, mime, raw):
+    """Only the matched published pair. Keep the saved HTML and directions link intact."""
+    if (status != 200 or not mime or not mime.startswith('text/html') or not raw
+            or name not in ('93500.html', '99000.html')
+            or hashlib.sha256(key.encode('ascii')).hexdigest() !=
+            '7c0c92da4849c42907e0a2ebe3931c59758489356b29f264f04272d3dcf96315'):
+        return raw, ''
+    heading = ('<h3>오시는 길</h3><strong>서울아산병원 장례식장 4호실</strong>'
+               '<p class="muted preserve-lines">서울 송파구 올림픽로43길 88</p>')
+    card = ('<div class="map-card"><span aria-hidden="true">⌖</span>'
+            '<p>서울 송파구 올림픽로43길 88</p>')
+    anchor = '<a class="btn secondary" href="https://map.naver.com/p/search/'
+    before = (heading + card + anchor).encode()
+    if b'<article class="obituary classic">' not in raw or raw.count(before) != 1 or b'<iframe' in raw.lower():
+        return raw, ''
+    frame = ('<div><iframe title="서울아산병원 장례식장 위치" '
+             'src="https://www.google.com/maps/embed?pb=!1m5!3m3!1m2!1s0x357ca56a3f5c178f%3A0x1fe3aee41305f258!2z7ISc7Jq47JWE7IKw67OR7JuQIOyepeuhgOyLneyepQ!5e0!3m2!1sko!2skr!4v1798081298817!5m2!1sko!2skr" '
+             'referrerpolicy="no-referrer" loading="lazy" '
+             'style="display:block;width:100%;height:280px;border:0;border-radius:12px;margin:12px 0"></iframe>')
+    return raw.replace(before, (heading + frame + anchor).encode(), 1), '; frame-src https://www.google.com/maps/embed'
+
+
 def same_wedding_own_product_redirect(worker, name):
     """One approved wedding and exact own-checkout price pair; no manifest writes."""
     if name not in ('93500.html', '99000.html'):
@@ -846,8 +868,9 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
                 handler.end_headers()
                 return True
         raw=decorate_public_invitation(status,mime,raw)
+        raw, frame_policy = decorate_verified_venue(key, name, status, mime, raw)
         handler.send_response(status);handler.send_header('Cache-Control','no-store')
-        handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
+        handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" + frame_policy);handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
         if mime:handler.send_header('Content-Type',mime)
         handler.end_headers()
         if raw and method!='HEAD':handler.wfile.write(raw)
