@@ -509,19 +509,22 @@ class Engine:
         if not safe_https(self.origin):raise ValueError('고객용 공개 HTTPS 주소를 확인하세요.')
         self.progress(key,6,'초대장 발행','두 가격의 초대장·썸네일·주문 링크를 저장하고 있습니다.')
         origin=self.origin+'/erp/i/'+row['public_id'];documents={};items=[]
+        share=origin
+        if data.get('orderMode')=='invitation-checkout':
+            share=erp_invitation_library.own_page_base(self.origin,row['public_id'],data['orderMode'],result['items'])+'/erp/i/'+row['public_id']
         values=data['values']
         hall = hall_lookup(self,values.get('venue'),values.get('address')) if data['kind']=='memorial' else None
         if data['kind']=='memorial':
             values={**values,'portrait':origin+'/hero.webp' if assets['hero.webp'] else ''}
         for item in result['items']:
             self.check_cancelled(key)
-            price=item['price'];url=origin+f'/{price}.html'
+            price=item['price'];url=share+f'/{price}.html'
             amount=own_checkout_pricing.current_base(price,data['kind']) if data.get('orderMode')=='invitation-checkout' else price
-            documents[f'{price}.html']=render.page(values,data['kind'],amount,item['orderUrl'],json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else origin+'/sample.webp',origin+'/hero.webp' if assets['hero.webp'] else '',origin+'/thumbnail.jpg',url)
+            documents[f'{price}.html']=render.page(values,data['kind'],amount,item['orderUrl'],json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else origin+'/sample.webp',origin+'/hero.webp' if assets['hero.webp'] else '',share+'/thumbnail.jpg',url)
             if hall:
                 documents[f'{price}.html']=mark_hall(documents[f'{price}.html'],hall)
             items.append({**item,'url':url,'message':render.message(data['values'],data['kind'],amount,url)})
-        result={**result,'items':items,'kind':data['kind'],'jobId':row['public_id'],'publishedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'thumbnail':origin+'/thumbnail.jpg'}
+        result={**result,'items':items,'kind':data['kind'],'jobId':row['public_id'],'publishedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'thumbnail':share+'/thumbnail.jpg'}
         with LOCK:
             self.check_cancelled(key)
             public=self.root/'public'/row['public_id'];public.mkdir(parents=True,exist_ok=True)
@@ -614,6 +617,8 @@ class Engine:
                     job=db.execute("SELECT input FROM jobs WHERE public_id=? AND action='publish'",(key,)).fetchone()
                 kind=json.loads(job['input']).get('kind') if job else None
             raw=own_checkout_pricing.public_product_price(own_checkout_pricing.public_copy(raw.decode(),slot,order_url,kind),self.root,order_url).encode()
+            if result.get('jobId')==key:
+                raw=erp_invitation_library.public_metadata(raw.decode(),key,name,{'id':key,'links':result.get('items')}).encode()
         return 200,('text/html; charset=utf-8' if name.endswith('.html') else 'image/jpeg' if name.endswith('.jpg') else 'image/webp'),raw
 
 
