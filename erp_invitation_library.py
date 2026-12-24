@@ -286,9 +286,16 @@ def public_metadata(raw, key, name, row, *, customer_cta=False):
     """Read-only projection after the original publication and expiry checks."""
     if (name not in ('93500.html','99000.html') or row.get('external') or
             row.get('orderOnly') or row.get('deleted') or row.get('id') != key or
-            own_page_base(_OLD_PUBLIC, key, row.get('orderMode'), row.get('links')) != _ORDER_PUBLIC):
+            not isinstance(key, str) or not re.fullmatch('[0-9a-f]{32}', key)):
         return raw
     base = ('/i/' if row.get('legacy') else '/erp/i/') + key + '/'
+    # Keep img-src 'self' on either public host. Never modify OG or another publication.
+    local_src = re.compile(
+        r"""(\ssrc\s*=\s*["'])""" + '(?:' + re.escape(_OLD_PUBLIC) + '|' + re.escape(_ORDER_PUBLIC) + ')'
+        + '(' + re.escape(base) + r"""(?:hero\.webp|sample\.webp|thumbnail\.jpg|checkout-photo\.webp))(?=[?#"'])""")
+    raw = re.sub(r'<img\s[^>]*>', lambda m: local_src.sub(r'\1\2', m[0]), raw, flags=re.I)
+    if own_page_base(_OLD_PUBLIC, key, row.get('orderMode'), row.get('links')) != _ORDER_PUBLIC:
+        return raw
     page = base + name
     if not any(i.get('price') == int(name[:-5]) and i.get('url') in
                (_OLD_PUBLIC + page, _ORDER_PUBLIC + page) for i in row['links']):
