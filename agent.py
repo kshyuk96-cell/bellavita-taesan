@@ -1142,6 +1142,26 @@ def dispatch(body, defer_callback=None):
     return present(job, result, owner)
 
 
+def public_checkout_origin_ok(headers, configured, *, legacy_no_origin=False):
+    """Only for the two public checkout form handlers. Never derive callback URLs here."""
+    old = 'https://bellavita-taesan-test.onrender.com'
+    new = 'https://order.bellavita.kr'
+    origins = headers.get_all('Origin', [])
+    hosts = headers.get_all('Host', [])
+    if len(origins) > 1 or len(hosts) != 1:
+        return False
+    origin = origins[0] if origins else None
+    if configured not in (old, new):
+        # Other deployments retain their configured origin only.
+        return origin == configured or (legacy_no_origin and origin is None)
+    if origin is None and legacy_no_origin:
+        origin = configured
+    if origin not in (old, new):
+        return False
+    expected = origin[len('https://'):]
+    return hosts[0].lower() in (expected, expected + ':443')
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Do not log secret paths, utterances, or signed links.
@@ -1228,7 +1248,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path == '/checkout-sender':
-            if self.headers.get('Origin') != os.getenv('TAESAN_PUBLIC_URL', '').rstrip('/'):
+            if not public_checkout_origin_ok(self.headers, os.getenv('TAESAN_PUBLIC_URL', '').rstrip('/')):
                 return self.send_json({'error': '주문서를 다시 열어 주세요.'}, 403)
             try:
                 sender = self.read_order_form().get('sender', '').strip()
@@ -1350,7 +1370,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = os.getenv('TAESAN_PUBLIC_URL', '').rstrip('/')
         if not checkout.payment_enabled(job) or not all(checkout.bank_config().values()) or not invitation.https_url(origin):
             return self.order_message(f'현재 결제를 이용할 수 없어요. 문의 {checkout.ORDER_CONTACT_PHONE}', 503, back=True)
-        if self.headers.get('Origin') not in (None, origin):
+        if not public_checkout_origin_ok(self.headers, origin, legacy_no_origin=True):
             return self.order_message('주문서를 다시 열고 결제하기를 눌러 주세요.', 403, back=True)
         try:
             location = checkout.start_order(db, job, price, product, self.read_order_form(), origin, config)

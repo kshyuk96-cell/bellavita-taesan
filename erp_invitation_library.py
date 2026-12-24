@@ -282,7 +282,7 @@ def own_page_base(origin, key, mode, items):
     return _ORDER_PUBLIC
 
 
-def public_metadata(raw, key, name, row):
+def public_metadata(raw, key, name, row, *, customer_cta=False):
     """Read-only projection after the original publication and expiry checks."""
     if (name not in ('93500.html','99000.html') or row.get('external') or
             row.get('orderOnly') or row.get('deleted') or row.get('id') != key or
@@ -293,8 +293,14 @@ def public_metadata(raw, key, name, row):
     if not any(i.get('price') == int(name[:-5]) and i.get('url') in
                (_OLD_PUBLIC + page, _ORDER_PUBLIC + page) for i in row['links']):
         return raw
+    target = next(i['orderUrl'] for i in row['links'] if i['price'] == int(name[:-5]))
     def update(m):
         tag = m[0]
+        if tag.lower().startswith('<a '):
+            if not customer_cta:
+                return tag
+            return tag.replace(' href="' + target + '"',
+                               ' href="' + _ORDER_PUBLIC + target[len(_OLD_PUBLIC):] + '"')
         attr = 'data-copy'
         path = page
         if tag.lower().startswith('<meta '):
@@ -309,15 +315,15 @@ def public_metadata(raw, key, name, row):
             attr = 'href'
         pattern = r'(\s'+attr+r"""=["'])"""+re.escape(_OLD_PUBLIC+path)+r"""(?=[?#"'])"""
         return re.sub(pattern,lambda x:x[1]+_ORDER_PUBLIC+path,tag)
-    return re.sub(r'<(?:meta|button|link) [^>]+>',update,raw,flags=re.I)
+    return re.sub(r'<(?:meta|button|link|a) [^>]+>',update,raw,flags=re.I)
 
 
-def public(root,key,name):
+def public(root,key,name,*,customer_cta=False):
     row=state(root).get(key)
     if not row or row.get('external'):return None
     if not status(row)['operating']:return (410,'text/plain; charset=utf-8','운영 기간이 종료된 초대장입니다.'.encode())
     if name in ('93500.html','99000.html'):
-        return (200,'text/html; charset=utf-8',public_metadata(current_html(root,row,int(name.split('.')[0])),key,name,row).encode())
+        return (200,'text/html; charset=utf-8',public_metadata(current_html(root,row,int(name.split('.')[0])),key,name,row,customer_cta=customer_cta).encode())
     refreshed=row.get('renderRefresh') or {}
     if name in ('sample.webp','thumbnail.jpg') and refreshed.get('assetPath'):
         target=base(root)/refreshed['assetPath']/name
