@@ -264,12 +264,60 @@ def update(root,key,payload,actor):
         if audit:result.update(price=audit['price'],orderUrl=audit['toOrderUrl'])
         return result
 
+# Only public invitation pages and their own thumbnail; the checkout origin stays fixed.
+_OLD_PUBLIC = 'https://bellavita-taesan-test.onrender.com'
+_ORDER_PUBLIC = 'https://order.bellavita.kr'
+
+
+def own_page_base(origin, key, mode, items):
+    if (origin != _OLD_PUBLIC or mode == 'blogpay-manual' or
+            not isinstance(key,str) or not re.fullmatch('[0-9a-f]{32}', key or '') or not isinstance(items, list) or
+            len(items) != 2 or not all(isinstance(i, dict) for i in items)):
+        return origin
+    for price in PRICES:
+        if not any(i.get('price') == price and isinstance(i.get('orderUrl'),str) and re.fullmatch(
+                re.escape(origin) + r'/i/[a-f0-9]{32}/' + str(price) + '/order',
+                i.get('orderUrl') or '') for i in items):
+            return origin
+    return _ORDER_PUBLIC
+
+
+def public_metadata(raw, key, name, row):
+    """Read-only projection after the original publication and expiry checks."""
+    if (name not in ('93500.html','99000.html') or row.get('external') or
+            row.get('orderOnly') or row.get('deleted') or row.get('id') != key or
+            own_page_base(_OLD_PUBLIC, key, row.get('orderMode'), row.get('links')) != _ORDER_PUBLIC):
+        return raw
+    base = ('/i/' if row.get('legacy') else '/erp/i/') + key + '/'
+    page = base + name
+    if not any(i.get('price') == int(name[:-5]) and i.get('url') in
+               (_OLD_PUBLIC + page, _ORDER_PUBLIC + page) for i in row['links']):
+        return raw
+    def update(m):
+        tag = m[0]
+        attr = 'data-copy'
+        path = page
+        if tag.lower().startswith('<meta '):
+            attr = 'content'
+            if re.search(r"""(?:property|name)=["']og:image["']""",tag,re.I):
+                path = base + 'thumbnail.jpg'
+            elif not re.search(r"""(?:property|name)=["']og:url["']""",tag,re.I):
+                return tag
+        elif tag.lower().startswith('<link '):
+            if not re.search(r"""rel=["']canonical["']""",tag,re.I):
+                return tag
+            attr = 'href'
+        pattern = r'(\s'+attr+r"""=["'])"""+re.escape(_OLD_PUBLIC+path)+r"""(?=[?#"'])"""
+        return re.sub(pattern,lambda x:x[1]+_ORDER_PUBLIC+path,tag)
+    return re.sub(r'<(?:meta|button|link) [^>]+>',update,raw,flags=re.I)
+
+
 def public(root,key,name):
     row=state(root).get(key)
     if not row or row.get('external'):return None
     if not status(row)['operating']:return (410,'text/plain; charset=utf-8','운영 기간이 종료된 초대장입니다.'.encode())
     if name in ('93500.html','99000.html'):
-        return (200,'text/html; charset=utf-8',current_html(root,row,int(name.split('.')[0])).encode())
+        return (200,'text/html; charset=utf-8',public_metadata(current_html(root,row,int(name.split('.')[0])),key,name,row).encode())
     refreshed=row.get('renderRefresh') or {}
     if name in ('sample.webp','thumbnail.jpg') and refreshed.get('assetPath'):
         target=base(root)/refreshed['assetPath']/name
