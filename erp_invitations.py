@@ -795,7 +795,8 @@ html{scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 .obituary.classic .bv-hall-actions{display:flex;flex-direction:column;align-items:stretch;gap:10px;max-width:260px;margin:16px auto 0}
 .obituary.classic .bv-hall-actions :is(.obit-notice,.obit-share){padding:0;margin:0;text-align:center}
 .obituary.classic .bv-hall-actions :is(.btn,.text-link,button.copy),
-.obituary.classic iframe + .btn.secondary{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;max-width:260px;min-height:48px;margin:0 auto;padding:10px 12px;appearance:none;-webkit-appearance:none;border:1px solid #254437;border-radius:10px;background:#315643;color:#fff;cursor:pointer;font:700 16px/1.5 "Noto Sans KR",sans-serif;text-align:center;text-decoration:none;word-break:keep-all}
+.obituary.classic iframe + .btn.secondary{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;max-width:260px;min-height:48px;margin:0 auto;padding:10px 12px;appearance:none;-webkit-appearance:none;border:1px solid #a5b99c;border-radius:10px;background:#dce9cf;color:#244631;cursor:pointer;font:700 16px/1.5 "Noto Sans KR",sans-serif;text-align:center;text-decoration:none;word-break:keep-all}
+.obituary.classic .bv-hall-actions .btn.secondary,.obituary.classic iframe + .btn.secondary{background:#fff;border-color:#bacbbd}
 .bv-hall-actions .copy-status:empty{display:none}
 .bv-hall-actions .copy-status:not(:empty){margin-top:8px}
 body .bv-gift-dock{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;box-sizing:border-box;transform:none;margin:0;padding:8px 16px;padding-inline:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
