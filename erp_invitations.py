@@ -780,6 +780,33 @@ def decorate_public_invitation(status, mime, raw):
     return render.add_rice_gift_dock(normalize_published_wreath_copy(document)).encode('utf-8')
 
 
+def align_memorial_actions(raw):
+    """Keep the original links, copy payload, images and checkout handler."""
+    doc = raw.decode('utf-8')
+    source = re.search(r'<p class="obit-notice"><a class="text-link" [^>]+>원본 부고장 보기 ↗</a></p>',doc)
+    share = re.search(r'<div class="obit-share"><button [^>]+>부고 링크 복사</button><span class="copy-status" [^>]+></span></div>',doc)
+    map_action = re.search(r'<a class="btn secondary" href="https://map\.naver\.com/p/search/[^"]+" [^>]+>지도에서 위치 보기 ↗</a>',doc)
+    if source and share and map_action and map_action.end()<source.start() and source.end()==share.start():
+        actions = '<div class="bv-hall-actions">'+map_action[0]+source[0]+share[0]+'</div>'
+        doc = doc[:map_action.start()]+actions+doc[map_action.end():source.start()]+doc[share.end():]
+    css = """<style id="bv-memorial-centering">
+@media screen {
+html{scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.obituary.classic .bv-hall-actions{display:flex;flex-direction:column;align-items:stretch;gap:10px;max-width:260px;margin:16px auto 0}
+.obituary.classic .bv-hall-actions :is(.obit-notice,.obit-share){padding:0;margin:0;text-align:center}
+.obituary.classic .bv-hall-actions :is(.btn,.text-link,button.copy),
+.obituary.classic iframe + .btn.secondary{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;max-width:260px;min-height:48px;margin:0 auto;padding:10px 12px;border:1px solid #bdcbbf;border-radius:10px;background:white;color:#304737;font:500 16px/1.5 "Noto Sans KR",sans-serif;text-align:center;text-decoration:none;word-break:keep-all}
+.bv-hall-actions .copy-status:empty{display:none}
+.bv-hall-actions .copy-status:not(:empty){margin-top:8px}
+body .bv-gift-dock{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;box-sizing:border-box;transform:none;margin:0;padding:8px 16px;padding-inline:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+body .bv-gift-dock:not([hidden]){display:flex;justify-content:center}
+body .bv-gift-dock>a{box-sizing:border-box;flex:0 1 460px;width:100%;max-width:460px;min-width:0;margin:0;transform:none}
+body .public-page{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+}
+</style>"""
+    return doc.replace('</head>',css+'</head>',1).encode('utf-8')
+
+
 def decorate_verified_venue(key, name, status, mime, raw):
     """Only the matched published pair. Keep the saved HTML and directions link intact."""
     if (status != 200 or not mime or not mime.startswith('text/html') or not raw
@@ -869,6 +896,8 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
                 return True
         raw=decorate_public_invitation(status,mime,raw)
         raw, frame_policy = decorate_verified_venue(key, name, status, mime, raw)
+        if frame_policy:
+            raw = align_memorial_actions(raw)
         if (status == 200 and name in ('93500.html','99000.html') and raw
                 and hashlib.sha256(key.encode('ascii')).hexdigest() ==
                 '7c0c92da4849c42907e0a2ebe3931c59758489356b29f264f04272d3dcf96315'
