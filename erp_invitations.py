@@ -1037,6 +1037,17 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     # Distinct token: existing invitation API / Kakao credentials remain unchanged.
     token=os.getenv('ERP_INVITATION_TOKEN','')
     tokens=[v for v in (token,os.getenv('ERP_AUTOMATION_TOKEN',''),os.getenv('ERP_INVITATION_BRIDGE_TOKEN','')) if v]
+    if path=='/erp/invitations/halls':
+        # Only the registry may accept the dedicated credential. Keep existing ERP-only access.
+        halls=os.getenv('MEMORIAL_HALL_TOKEN','')
+        supplied=handler.headers.get('Authorization','')
+        if (re.fullmatch(r'[a-f0-9]{64}',halls) and halls not in tokens
+                and hmac.compare_digest(supplied,'Bearer '+halls)):
+            return hall_admin(handler,method,engine(root,origin,legacy,extract),halls)
+        if not token or not hmac.compare_digest(supplied,'Bearer '+token):
+            handler.send_json({'error':'시설 관리 전용 인증 필요'},403)
+            return True
+        return hall_admin(handler,method,engine(root,origin,legacy,extract),token)
     if not any(hmac.compare_digest(handler.headers.get('Authorization',''),'Bearer '+v) for v in tokens):
         handler.send_json({'error':'초대장 서버 인증이 필요합니다.'},401);return True
     if path=='/erp/invitations/order-stats':
@@ -1065,8 +1076,6 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
         return True
     if erp_ai.dispatch(handler,method,path):return True
     worker=engine(root,origin,legacy,extract)
-    if path=='/erp/invitations/halls':
-        return hall_admin(handler, method, worker, token)
     if erp_invitation_library.dispatch(handler,method,path,root,worker):return True
     if erp_invitation_management.dispatch(handler,method,path,root,worker):return True
     try:
