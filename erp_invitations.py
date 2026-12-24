@@ -140,6 +140,8 @@ class Engine:
         with self.db() as db:
             db.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, invitation_id TEXT NOT NULL, version INTEGER NOT NULL, action TEXT NOT NULL, hash TEXT NOT NULL, input TEXT NOT NULL, state TEXT NOT NULL, result TEXT, public_id TEXT NOT NULL, created_at TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS publications(key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result TEXT NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS memorial_halls(name TEXT PRIMARY KEY,address TEXT UNIQUE NOT NULL,pin TEXT UNIQUE NOT NULL,embed TEXT NOT NULL,actor TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)')
+            seed_asan_hall(db)
             db.execute('CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, path TEXT NOT NULL)')
             recover=[r['id'] for r in db.execute("SELECT id FROM jobs WHERE state IN ('queued','running')")]
         erp_invitation_library.register(self,self.checkout_root)
@@ -508,6 +510,7 @@ class Engine:
         self.progress(key,6,'초대장 발행','두 가격의 초대장·썸네일·주문 링크를 저장하고 있습니다.')
         origin=self.origin+'/erp/i/'+row['public_id'];documents={};items=[]
         values=data['values']
+        hall = hall_lookup(self,values.get('venue'),values.get('address')) if data['kind']=='memorial' else None
         if data['kind']=='memorial':
             values={**values,'portrait':origin+'/hero.webp' if assets['hero.webp'] else ''}
         for item in result['items']:
@@ -515,6 +518,8 @@ class Engine:
             price=item['price'];url=origin+f'/{price}.html'
             amount=own_checkout_pricing.current_base(price,data['kind']) if data.get('orderMode')=='invitation-checkout' else price
             documents[f'{price}.html']=render.page(values,data['kind'],amount,item['orderUrl'],json.loads(assets['reference-components.json']) if data['kind'] in ('wedding','memorial') else origin+'/sample.webp',origin+'/hero.webp' if assets['hero.webp'] else '',origin+'/thumbnail.jpg',url)
+            if hall:
+                documents[f'{price}.html']=mark_hall(documents[f'{price}.html'],hall)
             items.append({**item,'url':url,'message':render.message(data['values'],data['kind'],amount,url)})
         result={**result,'items':items,'kind':data['kind'],'jobId':row['public_id'],'publishedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'thumbnail':origin+'/thumbnail.jpg'}
         with LOCK:
@@ -808,6 +813,119 @@ body .public-page{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
     return doc.replace('</head>',css+'</head>',1).encode('utf-8')
 
 
+# Only single-place Google Share embeds with an explicit Korean place label.
+_HALL_PIN = re.compile(
+    r'https://www\.google\.com/maps/embed\?pb=!1m5!3m3!1m2!1s'
+    r'(0x[0-9a-f]{1,16}%3A0x[0-9a-f]{1,16})!2z([A-Za-z0-9_-]{4,360})'
+    r'!5e0!3m2!1sko!2skr!4v[0-9]{13}!5m2!1sko!2skr')
+_HALL_ADDRESS = re.compile(r'[가-힣]{2,10} (?:[가-힣0-9]+ ){1,4}[가-힣0-9.·]+(?:대로|로|길) [0-9]{1,5}(?:-[0-9]{1,5})?')
+_HALL_NAME = re.compile(r'[가-힣A-Za-z0-9 ()·.-]{2,75}(?:장례식장|장례문화원|장례문화센터|추모관)')
+_HALL_SLOT = '<!--verified-hall-map-v1-->'
+
+
+def hall_pin(name, address, url):
+    if not all(isinstance(v,str) and v == ' '.join(v.split()) for v in (name,address,url)):
+        raise ValueError
+    match = _HALL_PIN.fullmatch(url)
+    if not match or not _HALL_NAME.fullmatch(name) or not _HALL_ADDRESS.fullmatch(address):
+        raise ValueError
+    label = match[2]
+    if base64.urlsafe_b64encode(name.encode()).decode().rstrip('=') != label:
+        raise ValueError
+    return match[1]
+
+
+def seed_asan_hall(db):
+    # Initial public place, verified on the existing published pair. Never overwrite another registration.
+    name = '서울아산병원 장례식장'
+    road = '서울 송파구 올림픽로43길 88'
+    url = 'https://www.google.com/maps/embed?pb=!1m5!3m3!1m2!1s0x357ca56a3f5c178f%3A0x1fe3aee41305f258!2z7ISc7Jq47JWE7IKw67OR7JuQIOyepeuhgOyLneyepQ!5e0!3m2!1sko!2skr!4v1798081298817!5m2!1sko!2skr'
+    pin = hall_pin(name, road, url)
+    db.execute('INSERT OR IGNORE INTO memorial_halls(name,address,pin,embed,actor) VALUES(?,?,?,?,?)',
+               (name,road,pin,url,'verified-place-migration-4b92e59f'))
+
+
+def hall_admin(handler, method, worker, token):
+    # The general automation and bridge tokens cannot maintain the registry.
+    if not token or not hmac.compare_digest(handler.headers.get('Authorization',''), 'Bearer '+token):
+        handler.send_json({'error':'ERP 전용 인증 필요'},403)
+        return True
+    try:
+        with worker.db() as db:
+            if method == 'GET':
+                rows = db.execute('SELECT name,address FROM memorial_halls ORDER BY name').fetchall()
+                handler.send_json({'items':[dict(r) for r in rows]})
+                return True
+            if method != 'POST':
+                handler.send_json({'error':'지원하지 않는 요청'},405)
+                return True
+            size = int(handler.headers.get('Content-Length','0'))
+            if not 0 < size <= 4096:
+                raise ValueError
+            data = json.loads(handler.rfile.read(size))
+            if data['checked'] is not True or not re.fullmatch('[0-9a-f]{64}',data['actor']):
+                raise ValueError
+            name,address,url = data['name'],data['address'],data['embed']
+            pin = hall_pin(name,address,url)
+            db.execute('INSERT INTO memorial_halls(name,address,pin,embed,actor) VALUES(?,?,?,?,?)',
+                       (name,address,pin,url,data['actor']))
+        handler.send_json({'registered':True},201)
+    except sqlite3.IntegrityError:
+        handler.send_json({'error':'중복 시설'},409)
+    except (KeyError,TypeError,ValueError):
+        handler.send_json({'error':'시설 또는 지도 형식 오류'},422)
+    except sqlite3.Error:
+        handler.send_json({'error':'등록 상태 미확인'},503)
+    return True
+
+
+def hall_lookup(worker, venue, address):
+    if not isinstance(venue,str) or not isinstance(address,str):
+        return None
+    name = re.sub(r' (?:특)?[0-9]{1,4}호실$', '', venue)
+    try:
+        with worker.db() as db:
+            rows = db.execute('SELECT * FROM memorial_halls WHERE name=? AND address=?',
+                              (name,address)).fetchall()
+        if len(rows)==1 and hall_pin(name,address,rows[0]['embed'])==rows[0]['pin']:
+            return rows[0]['embed']
+    except (ValueError,sqlite3.Error):
+        pass
+    return None
+
+
+def mark_hall(document, url):
+    if not url or document.count('<div class="map-card">') != 1:
+        return document
+    return document.replace('<div class="map-card">',_HALL_SLOT+'<div class="map-card">',1)
+
+
+def show_hall(worker, status, mime, raw):
+    if status!=200 or not mime or not mime.startswith('text/html') or not raw or _HALL_SLOT.encode() not in raw:
+        return raw,''
+    if raw.count(_HALL_SLOT.encode())!=1 or b'<iframe' in raw.lower() or b'<article class="obituary classic">' not in raw:
+        return raw,''
+    try:
+        document = raw.decode()
+    except UnicodeError:
+        return raw,''
+    match = re.search(r'<h3>오시는 길</h3><strong>([^<]{1,100})</strong>'
+                      r'<p class="muted preserve-lines">([^<]{1,150})</p>'
+                      + re.escape(_HALL_SLOT) +
+                      r'<div class="map-card"><span aria-hidden="true">⌖</span><p>\2</p>'
+                      r'(?=<a class="btn secondary" href="https://map\.naver\.com/p/search/)',document)
+    if not match:
+        return raw,''
+    url = hall_lookup(worker,match[1],match[2])
+    if not url:
+        return raw,''
+    frame = ('<div><iframe title="장례식장 위치" src="'+url+'" referrerpolicy="no-referrer" '
+             'loading="lazy" style="display:block;width:100%;height:280px;border:0;'
+             'border-radius:12px;margin:12px 0"></iframe>')
+    start = document.index(_HALL_SLOT)
+    return (document[:start]+frame+document[match.end():]).encode(), '; frame-src https://www.google.com/maps/embed'
+
+
 def decorate_verified_venue(key, name, status, mime, raw):
     """Only the matched published pair. Keep the saved HTML and directions link intact."""
     if (status != 200 or not mime or not mime.startswith('text/html') or not raw
@@ -906,6 +1024,10 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
             from erp_memorial_auto import LEGACY_LETTER, MEMORIAL_LETTER
             if raw.count(LEGACY_LETTER.encode()) == 1:
                 raw = raw.replace(LEGACY_LETTER.encode(), MEMORIAL_LETTER.encode(), 1)
+        if not frame_policy and name in ('93500.html','99000.html'):
+            raw, frame_policy = show_hall(worker,status,mime,raw)
+            if frame_policy:
+                raw = align_memorial_actions(raw)
         handler.send_response(status);handler.send_header('Cache-Control','no-store')
         handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" + frame_policy);handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
         if mime:handler.send_header('Content-Type',mime)
@@ -943,6 +1065,8 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
         return True
     if erp_ai.dispatch(handler,method,path):return True
     worker=engine(root,origin,legacy,extract)
+    if path=='/erp/invitations/halls':
+        return hall_admin(handler, method, worker, token)
     if erp_invitation_library.dispatch(handler,method,path,root,worker):return True
     if erp_invitation_management.dispatch(handler,method,path,root,worker):return True
     try:
