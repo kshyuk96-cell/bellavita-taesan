@@ -869,6 +869,13 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
                 return True
         raw=decorate_public_invitation(status,mime,raw)
         raw, frame_policy = decorate_verified_venue(key, name, status, mime, raw)
+        if (status == 200 and name in ('93500.html','99000.html') and raw
+                and hashlib.sha256(key.encode('ascii')).hexdigest() ==
+                '7c0c92da4849c42907e0a2ebe3931c59758489356b29f264f04272d3dcf96315'
+                and b'class="wreath-promotion memorial-promotion"' in raw):
+            from erp_memorial_auto import LEGACY_LETTER, MEMORIAL_LETTER
+            if raw.count(LEGACY_LETTER.encode()) == 1:
+                raw = raw.replace(LEGACY_LETTER.encode(), MEMORIAL_LETTER.encode(), 1)
         handler.send_response(status);handler.send_header('Cache-Control','no-store')
         handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" + frame_policy);handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
         if mime:handler.send_header('Content-Type',mime)

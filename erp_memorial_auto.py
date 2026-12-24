@@ -139,12 +139,16 @@ PROMOTION_CSS='''
 '''
 
 
+LEGACY_LETTER = '<div class="wreath-letter"><p><span>액자쌀화환은 고인을 추모하는 액자 설치 후</span><span>쌀로 교환하여 상주님 명의로 도움이 필요한 곳에</span><span>쌀을 기부해드리는 친환경 기부화환입니다.</span></p><p><span>화환으로 조문의 마음을 전하고자 하시는 분께서는</span><span>액자쌀화환으로 함께해 주시면 감사하겠습니다.</span></p></div>'
+MEMORIAL_LETTER = '<div class="wreath-letter" style="font-size:clamp(15px,4.25vw,18px);line-height:1.8;word-break:keep-all;overflow-wrap:normal;max-width:26em;margin-inline:auto"><p style="text-wrap:balance;word-break:keep-all;line-height:inherit;font-size:inherit">액자쌀화환은 고인을 추모하는 액자 <span style="display:inline;white-space:nowrap">설치 후</span> <span style="display:inline;white-space:nowrap">쌀로 교환하여</span> <span style="display:inline;white-space:nowrap">상주님 명의로</span> 도움이 <span style="display:inline;white-space:nowrap">필요한 곳에</span> 쌀을 기부해드리는 친환경 기부화환입니다.</p><p style="text-wrap:balance;word-break:keep-all;line-height:inherit;font-size:inherit">화환으로 조문의 마음을 전하고자 <span style="display:inline;white-space:nowrap">하시는 분께서는</span> 액자쌀화환으로 <span style="display:inline;white-space:nowrap">함께해 주시면</span> 감사하겠습니다.</p></div>'
+
+
 def promotional_html(parts,order_url,preview=False):
     e=lambda value:html.escape(str(value),quote=True)
     start='<div class="wreath-promotion memorial-promotion">' if preview else '<a class="wreath-promotion memorial-promotion" href="'+e(order_url)+'" target="_blank" rel="noopener noreferrer" aria-label="액자쌀화환 주문하기">'
     end='</div>' if preview else '</a>'
     samples=''.join('<figure><div class="product"><img class="base" src="'+e(parts['BASE'])+'" alt=""><img class="frame-photo" src="'+e(parts['FRAME_'+side])+'" alt="'+('23번 자작나무 작품 액자' if side=='LEFT' else '44번 설악산 국립공원 울산바위 은하수 작품 액자')+'"><img class="scroll-render" src="'+e(parts['SCROLL_'+side])+'" alt="'+('일반 근조 A3 족자 · 액자쌀화환' if side=='LEFT' else '쌀빛 10kg 근조 A3 족자 · '+e(parts['senderRight']))+'"></div></figure>' for side in ['LEFT','RIGHT'])
-    return start+'<section class="wreath"><h2>액자쌀화환 안내</h2><div class="wreath-letter"><p><span>액자쌀화환은 고인을 추모하는 액자 설치 후</span><span>쌀로 교환하여 상주님 명의로 도움이 필요한 곳에</span><span>쌀을 기부해드리는 친환경 기부화환입니다.</span></p><p><span>화환으로 조문의 마음을 전하고자 하시는 분께서는</span><span>액자쌀화환으로 함께해 주시면 감사하겠습니다.</span></p></div><div class="samples">'+samples+'</div><span class="action order-action">액자쌀화환 주문하기</span></section>'+end
+    return start+'<section class="wreath"><h2>액자쌀화환 안내</h2>'+MEMORIAL_LETTER+'<div class="samples">'+samples+'</div><span class="action order-action">액자쌀화환 주문하기</span></section>'+end
 
 
 def page(renderer,v,price,order_url,parts,og,url,preview=False):
