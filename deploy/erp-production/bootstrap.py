@@ -35,7 +35,9 @@ def download_runtime(origin, token, expected_digest, worker_key=None):
         data=response.read(2*1024*1024+1)
     if len(data)>2*1024*1024:
         raise BootstrapValidationError('download-size', 'Runtime integrity mismatch')
-    if hashlib.sha256(data).hexdigest()!=expected_digest:
+    actual_digest = hashlib.sha256(data).hexdigest()
+    if actual_digest != expected_digest:
+        print(f'Runtime ZIP SHA-256 expected={expected_digest} received={actual_digest}', file=sys.stderr, flush=True)
         raise BootstrapValidationError('digest-mismatch', 'Runtime integrity mismatch')
     return data
 
