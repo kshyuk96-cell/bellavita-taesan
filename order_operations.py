@@ -6,6 +6,7 @@ import re
 import secrets
 import time
 import uuid
+import invitation_order_recipient as order_recipient
 from datetime import datetime
 from html import escape
 from urllib.parse import urlencode
@@ -71,18 +72,21 @@ def latest_intake(c, owner):
 
 def paid_details(row):
     data = json.loads(row['details'])
-    recipient = next((value for label, value in data.get('options', []) if '받으시는 분' in label or '받는 분' in label), '')
+    recipient = order_recipient.recipient(data)
+    memorial = order_recipient.is_memorial(data)
     when = data.get('event_time', '')
     try:
         event = datetime.fromisoformat(when)
         event_date, event_time = event.date().isoformat(), event.strftime('%H:%M')
     except (ValueError, TypeError, AttributeError):
         event_date = event_time = ''
+    if memorial:
+        event_date = event_time = ''
     size = next((f'쌀빛 {match[1]}kg' for _, value in data.get('options', [])
                  if (match := re.search(r'(10|20|30)\s*kg', value, re.I))), '')
     message = data.get('message') or next((v for k,v in data.get('options', []) if '축하 문구' in k), '')
     fields = {k: data.get(k, '') for k in ('venue', 'address', 'sender', 'product', 'title')}
-    fields.update(event_type='결혼', recipient=recipient, event_date=event_date, event_time=event_time,
+    fields.update(event_type='근조' if memorial else '결혼', recipient=recipient, event_date=event_date, event_time=event_time,
                   photo_phone=data.get('buyer_phone', ''), message=message, size=size, quantity=1,
                   note='초대장 페이앱 주문', source=data.get('source', ''))
     if data.get('delivery_date'):

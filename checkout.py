@@ -21,6 +21,7 @@ from scroll_sender import split_sender
 from order_operations import stage_paid
 import payapp_method_metadata
 import own_checkout_pricing
+import invitation_order_recipient as order_recipient
 
 SEOUL = ZoneInfo('Asia/Seoul')
 ORDER_PATH = re.compile(r'/i/([a-f0-9]{32})/(93500|99000)/order')
@@ -366,6 +367,8 @@ def admin_page(orders, action):
         saved_contact = ' '.join(filter(None, (data.get('recipient'), data.get('recipient_phone'))))
         if saved_contact:
             recipient = ' · '.join(filter(None, (recipient, saved_contact)))
+        if not recipient:
+            recipient = order_recipient.recipient(data)
         values = (order['id'], order['created'][:16].replace('T', ' '), data['title'], options,
                   data['sender'], data['message'], data['buyer'] + ' ' + data['buyer_phone'],
                   recipient,
@@ -571,6 +574,9 @@ def normalize_order(product, fields):
             'venue': installation_venue(product), 'address': product['address'],
             'event_time': product['event_time'], 'amount': amount, 'source': product.get('source', ''),
             'payment_method': payment_method}
+    if order_recipient.is_memorial(product):
+        order['kind'] = 'memorial'
+        order['recipient'] = order_recipient.recipient(order)
     if payment_method == 'bank_transfer':
         requested_receipt = receipt_request(fields)
         if requested_receipt:
@@ -637,13 +643,14 @@ def start_order(db, job, price, product, fields, origin, config):
         if row:
             saved = json.loads(row['details'])
             saved.pop('recipient', None)
+            saved.pop('kind', None)
             saved.pop('recipient_phone', None)
             saved.pop('wedding_preview', None)
             saved.setdefault('source', '')
             # Delivery scheduling may change after a checkout attempt has been stored.
             saved.pop('delivery_date', None)
             if row['job'] != job or row['price'] != int(price) or saved != {
-                key: value for key, value in order.items() if key != 'delivery_date'
+                key: value for key, value in order.items() if key not in ('delivery_date', 'recipient', 'kind')
             }:
                 raise ValueError('주문서를 다시 열어 주세요.')
             if row['state'] == 'bank_pending':

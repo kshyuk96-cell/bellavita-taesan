@@ -2,6 +2,7 @@
 import base64
 import datetime as dt
 import json
+import invitation_order_recipient as order_recipient
 import logging
 import os
 import re
@@ -93,6 +94,8 @@ def wedding_datetime(db, order_id):
 
 def enqueue(db_factory, order_id, order, *, customer=False):
     import owner_alerts
+    if order_recipient.is_memorial(order):
+        order = order_recipient.project(order)
     try:
         owner_alerts.enqueue_payapp_staff(db_factory, order_id, order)
     except Exception:
@@ -103,7 +106,7 @@ def enqueue(db_factory, order_id, order, *, customer=False):
             recipient = staff_recipient(os.environ)
             when = scheduled_delivery_date(db, order_id, order)
             title = str(order.get('title') or '벨라비타 상품')
-            kind = '근조' if re.search('부고|근조', title) else '결혼' if re.search('예식|결혼', title) else '일반 행사'
+            kind = '근조' if order_recipient.is_memorial(order) else '결혼' if re.search('예식|결혼', title) else '일반 행사'
             jobs = [(STAFF, recipient, {
                 '주문번호':order_id, '행사구분':kind,
                 '받는분':order.get('recipient') or '확인 필요', '배송일':when or '확인 필요',

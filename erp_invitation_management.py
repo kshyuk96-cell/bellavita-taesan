@@ -8,6 +8,7 @@ import os
 import re
 import sqlite3
 import payapp_method_metadata
+import invitation_order_recipient as order_recipient
 import erp_invitation_order_edits as order_edits
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -143,16 +144,16 @@ def label_value(options,words):
 
 
 def paid_order(row):
-    d=json.loads(row['details']);when=str(d.get('event_time') or '')
+    d=order_recipient.project(json.loads(row['details']));when=str(d.get('event_time') or '')
     try:
         t=dt.datetime.fromisoformat(when)
         if t.tzinfo:t=t.astimezone(dt.timezone(dt.timedelta(hours=9)))
         date,time=t.date().isoformat(),t.strftime('%H:%M')
     except ValueError:date=time=''
     options=[x for x in d.get('options',[]) if isinstance(x,list) and len(x)==2]
-    memorial=bool(re.search('부고|근조',d.get('title','')))
+    memorial=order_recipient.is_memorial(d)
     if memorial:date=time=''
-    return {'id':'payapp:'+row['id'],'legacyOrderNumber':row['legacy_order_number'] if 'legacy_order_number' in row.keys() else None,'source':'payapp','sourceId':row['id'],'createdAt':row['created'],'state':row['state'],'stateLabel':{'paid':'결제완료','bank_pending':'무통장 · 입금 대기','cancelled':'취소','partial_cancel':'일부취소'}.get(row['state'],row['state']),'paymentMethod':d.get('payment_method','payapp'),**({'receiptRequest':d['receipt_request']} if d.get('receipt_request') else {}),'amount':d.get('amount'),'quantity':1,'productId':str(d.get('product','')),'title':d.get('title',''),'buyer':d.get('buyer',''),'buyerPhone':d.get('buyer_phone',''),'options':options,'fields':{'date':date,'time':time,'address':' / '.join(dict.fromkeys(x for x in [d.get('address'),d.get('venue')] if x)),'recipient':label_value(options,['받으시는 분','받는 분']) or d.get('recipient',''),'sender':d.get('sender',''),'size':label_value(options,['상품','규격','사이즈']) or '2호 선물형','artwork':'','message':d.get('message',''),'eventType':'근조' if re.search('부고|근조',d.get('title','')) else '결혼' if d.get('wedding_preview') or re.search('예식|결혼',d.get('title','')) else '일반 행사','photoTo':d.get('buyer_phone',''),'note':('발인(배송시각 아님): '+str(d.get('event_time',''))) if memorial else ''}}
+    return {'id':'payapp:'+row['id'],'legacyOrderNumber':row['legacy_order_number'] if 'legacy_order_number' in row.keys() else None,'source':'payapp','sourceId':row['id'],'createdAt':row['created'],'state':row['state'],'stateLabel':{'paid':'결제완료','bank_pending':'무통장 · 입금 대기','cancelled':'취소','partial_cancel':'일부취소'}.get(row['state'],row['state']),'paymentMethod':d.get('payment_method','payapp'),**({'receiptRequest':d['receipt_request']} if d.get('receipt_request') else {}),'amount':d.get('amount'),'quantity':1,'productId':str(d.get('product','')),'title':d.get('title',''),'buyer':d.get('buyer',''),'buyerPhone':d.get('buyer_phone',''),'options':options,'fields':{'date':date,'time':time,'address':' / '.join(dict.fromkeys(x for x in [d.get('address'),d.get('venue')] if x)),'recipient':order_recipient.recipient(d),'sender':d.get('sender',''),'size':label_value(options,['상품','규격','사이즈']) or '2호 선물형','artwork':'','message':d.get('message',''),'eventType':'근조' if memorial else '결혼' if d.get('wedding_preview') or re.search('예식|결혼',d.get('title','')) else '일반 행사','photoTo':d.get('buyer_phone',''),'note':('발인(배송시각 아님): '+str(d.get('event_time',''))) if memorial else ''}}
 
 
 def confirm_deposit(root,payload):
