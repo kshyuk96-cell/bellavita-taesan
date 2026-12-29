@@ -151,9 +151,22 @@ def paid_order(row):
         date,time=t.date().isoformat(),t.strftime('%H:%M')
     except ValueError:date=time=''
     options=[x for x in d.get('options',[]) if isinstance(x,list) and len(x)==2]
+    message = d.get('message')
+    if not isinstance(message, str) or not message.strip():
+        message = ''
+        # Existing checkouts store preset greetings in the selected options.
+        for label, choice in options:
+            if not isinstance(label, str) or not isinstance(choice, str):
+                continue
+            if re.sub(r'\s+', '', label) not in ('축하문구', '근조문구', '위로문구'):
+                continue
+            selected = re.sub(r'^\d+\.\s*', '', choice.strip())
+            if selected and re.sub(r'\s+', '', selected) != '직접입력':
+                message = selected
+                break
     memorial=order_recipient.is_memorial(d)
     if memorial:date=time=''
-    return {'id':'payapp:'+row['id'],'legacyOrderNumber':row['legacy_order_number'] if 'legacy_order_number' in row.keys() else None,'source':'payapp','sourceId':row['id'],'createdAt':row['created'],'state':row['state'],'stateLabel':{'paid':'결제완료','bank_pending':'무통장 · 입금 대기','cancelled':'취소','partial_cancel':'일부취소'}.get(row['state'],row['state']),'paymentMethod':d.get('payment_method','payapp'),**({'receiptRequest':d['receipt_request']} if d.get('receipt_request') else {}),'amount':d.get('amount'),'quantity':1,'productId':str(d.get('product','')),'title':d.get('title',''),'buyer':d.get('buyer',''),'buyerPhone':d.get('buyer_phone',''),'options':options,'fields':{'date':date,'time':time,'address':' / '.join(dict.fromkeys(x for x in [d.get('address'),d.get('venue')] if x)),'recipient':order_recipient.recipient(d),'sender':d.get('sender',''),'size':label_value(options,['상품','규격','사이즈']) or '2호 선물형','artwork':'','message':d.get('message',''),'eventType':'근조' if memorial else '결혼' if d.get('wedding_preview') or re.search('예식|결혼',d.get('title','')) else '일반 행사','photoTo':d.get('buyer_phone',''),'note':('발인(배송시각 아님): '+str(d.get('event_time',''))) if memorial else ''}}
+    return {'id':'payapp:'+row['id'],'legacyOrderNumber':row['legacy_order_number'] if 'legacy_order_number' in row.keys() else None,'source':'payapp','sourceId':row['id'],'createdAt':row['created'],'state':row['state'],'stateLabel':{'paid':'결제완료','bank_pending':'무통장 · 입금 대기','cancelled':'취소','partial_cancel':'일부취소'}.get(row['state'],row['state']),'paymentMethod':d.get('payment_method','payapp'),**({'receiptRequest':d['receipt_request']} if d.get('receipt_request') else {}),'amount':d.get('amount'),'quantity':1,'productId':str(d.get('product','')),'title':d.get('title',''),'buyer':d.get('buyer',''),'buyerPhone':d.get('buyer_phone',''),'options':options,'fields':{'date':date,'time':time,'address':' / '.join(dict.fromkeys(x for x in [d.get('address'),d.get('venue')] if x)),'recipient':order_recipient.recipient(d),'sender':d.get('sender',''),'size':label_value(options,['상품','규격','사이즈']) or '2호 선물형','artwork':'','message':message,'eventType':'근조' if memorial else '결혼' if d.get('wedding_preview') or re.search('예식|결혼',d.get('title','')) else '일반 행사','photoTo':d.get('buyer_phone',''),'note':('발인(배송시각 아님): '+str(d.get('event_time',''))) if memorial else ''}}
 
 
 def confirm_deposit(root,payload):
