@@ -1162,6 +1162,18 @@ def public_checkout_origin_ok(headers, configured, *, legacy_no_origin=False):
     return hosts[0].lower() in (expected, expected + ':443')
 
 
+def public_checkout_redirect(headers, path, configured):
+    """Canonicalize only a known public checkout GET/HEAD, never payment POSTs."""
+    old = 'https://bellavita-taesan-test.onrender.com'
+    new = 'https://order.bellavita.kr'
+    hosts = headers.get_all('Host', [])
+    if (configured not in (old, new) or len(hosts) != 1
+            or hosts[0].lower() != 'bellavita-taesan-test.onrender.com'
+            or not checkout.ORDER_PATH.fullmatch(path)):
+        return None
+    return new + path
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Do not log secret paths, utterances, or signed links.
@@ -1340,7 +1352,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Robots-Tag', 'noindex, nofollow')
         self.send_header('X-Frame-Options', 'DENY')
         self.end_headers()
-        self.wfile.write(page.encode())
+        if getattr(self, 'command', '') != 'HEAD':
+            self.wfile.write(page.encode())
 
     def read_order_form(self):
         size = int(self.headers.get('Content-Length', '0'))
@@ -1416,6 +1429,34 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         return self.wfile.write(data)
 
+    def public_order(self, path, order):
+        product = checkout.read(ROOT, order[1], order[2])
+        if not product:
+            return self.order_message('주문서를 찾지 못했어요.', 404)
+        if not checkout.available(product):
+            return self.order_message('이 행사의 주문이 마감됐어요.', 410)
+        location = public_checkout_redirect(
+            self.headers, path, os.getenv('TAESAN_PUBLIC_URL', '').rstrip('/'))
+        if location:
+            self.send_response(302)
+            self.send_header('Location', location)
+            self.send_header('Cache-Control', 'private, no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+        can_pay = checkout.payment_enabled(order[1]) and all(checkout.bank_config().values())
+        # A no-referrer policy sends Origin: null on a browser form POST.
+        return self.send_order_html(checkout.render(product, path, can_pay),
+                                    referrer_policy='same-origin')
+
+    def do_HEAD(self):
+        # Other routes retain their prior unsupported HEAD behavior.
+        path = urlsplit(self.path).path
+        order = checkout.ORDER_PATH.fullmatch(path)
+        if order:
+            return self.public_order(path, order)
+        self.send_error(501, "Unsupported method ('HEAD')")
+
     def do_GET(self):
         path = urlsplit(self.path).path
         if erp_invitations.dispatch(self, 'GET', path, ROOT, os.getenv('TAESAN_PUBLIC_URL', '').rstrip('/'), invitation, extract_event):
@@ -1469,15 +1510,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_order_html(checkout.admin_page(orders, path), referrer_policy='same-origin')
         order = checkout.ORDER_PATH.fullmatch(path)
         if order:
-            product = checkout.read(ROOT, order[1], order[2])
-            if not product:
-                return self.order_message('주문서를 찾지 못했어요.', 404)
-            if not checkout.available(product):
-                return self.order_message('이 행사의 주문이 마감됐어요.', 410)
-            can_pay = checkout.payment_enabled(order[1]) and all(checkout.bank_config().values())
-            # A no-referrer policy sends Origin: null on a browser form POST.
-            return self.send_order_html(checkout.render(product, path, can_pay),
-                                        referrer_policy='same-origin')
+            return self.public_order(path, order)
         receipt = checkout.RECEIPT_PATH.fullmatch(path)
         if receipt:
             with db() as connection:

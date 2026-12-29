@@ -195,6 +195,18 @@ def relink_values(payload):
     if not isinstance(expected,str) or not expected or len(expected)>1500:raise ValueError('현재 주문 링크를 다시 확인하세요.')
     return price,expected,target
 
+def same_order_link(current, expected, price):
+    """CAS permits only the exact public-domain alias of a native checkout URL."""
+    if current == expected:
+        return True
+    if not isinstance(current,str) or not isinstance(expected,str):
+        return False
+    origins = '(?:' + re.escape(_OLD_PUBLIC) + '|' + re.escape(_ORDER_PUBLIC) + ')'
+    pattern = origins + r'(/i/[a-f0-9]{32}/(93500|99000)/order)'
+    left = re.fullmatch(pattern,current)
+    right = re.fullmatch(pattern,expected)
+    return bool(left and right and left[1] == right[1] and left[2] == str(price))
+
 def relink_replay(row,payload,values):
     """Recognize an exact retry after the first atomic state commit."""
     price,expected,target=values;history=row.get('history') or []
@@ -205,7 +217,7 @@ def relink_replay(row,payload,values):
     return (len(selected)==1 and selected[0].get('orderUrl')==target
             and last.get('action')=='relink-order' and last.get('price')==price
             and last.get('previousRevision')==payload.get('revision')
-            and last.get('fromOrderUrl')==expected and last.get('toOrderUrl')==target)
+            and same_order_link(last.get('fromOrderUrl'),expected,price) and last.get('toOrderUrl')==target)
 
 def relink_order(root,row,values):
     price,expected,target=values;links=row.get('links')
@@ -213,7 +225,7 @@ def relink_order(root,row,values):
     selected=[item for item in links if isinstance(item,dict) and item.get('price')==price]
     if len(selected)!=1:raise ValueError('선택한 가격의 주문 링크를 하나로 확인하지 못했습니다.')
     link=selected[0];current=link.get('orderUrl','')
-    if current!=expected:raise ValueError('현재 주문 링크가 변경되었습니다. 새로고침하세요.')
+    if not same_order_link(current,expected,price):raise ValueError('현재 주문 링크가 변경되었습니다. 새로고침하세요.')
     if current==target:raise ValueError('이미 같은 주문 링크로 연결되어 있습니다.')
     if any(item is not link and isinstance(item,dict) and item.get('orderUrl')==target for item in links):
         raise ValueError('다른 가격에 연결된 주문 링크입니다.')
