@@ -4,7 +4,7 @@ Design sources: association-aftercare-platform/components/ObituaryView.tsx,
 components/MemorialPortrait.tsx and app/globals.css. Only the chosen customer's
 account is shown; the ordinary family list remains complete.
 """
-from html import escape
+from html import escape, unescape
 import re
 from urllib.parse import quote, urlsplit
 
@@ -126,6 +126,29 @@ def portrait_markup(url):
     return ('<div class="memorial-portrait with-photo"><div class="portrait-frame">'
             '<img class="portrait-image" style="object-fit:contain" src="' + escape(url, quote=True)
             + '" alt="고인 영정사진"></div></div>') if url else ''
+
+
+def repair_published_directions(document):
+    """Correct the known footer address in the saved memorial directions only."""
+    from erp_memorial_invitation import repair_installation_address
+
+    directions = re.search(
+        r'<h3>오시는 길</h3><strong>([^<]+)</strong>'
+        r'<p class="muted preserve-lines">([^<]+)</p>.*?</section>', document, re.S)
+    if not directions:
+        return document
+    venue, address = map(unescape, directions.groups())
+    corrected = repair_installation_address(venue, address)
+    if corrected == address:
+        return document
+    section = directions[0]
+    original_html = directions[2]
+    map_url = 'https://map.naver.com/p/search/'
+    old_map = map_url + quote(address, safe='')
+    if section.count(original_html) != 2 or section.count(old_map) != 1:
+        return document
+    updated = section.replace(original_html, escape(corrected)).replace(old_map, map_url + quote(corrected, safe=''))
+    return document[:directions.start()] + updated + document[directions.end():]
 
 
 def page(renderer, v, price, order_url, sample, og, url, preview=False):

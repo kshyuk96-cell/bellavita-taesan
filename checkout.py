@@ -266,6 +266,9 @@ def read(root, job, price):
         # so an old stored title or legacy recipient choice cannot reappear.
         product = own_checkout_pricing.apply(apply_memorial_rules(product), price)
         product = erp_invitation_product_edits.apply(root,job,price,product)
+        if product.get('localCheckout') and product.get('kind') == 'memorial':
+            from erp_memorial_invitation import repair_installation_address
+            product['address'] = repair_installation_address(product.get('venue'), product.get('address'))
         return apply_memorial_rules(product)
     except FileNotFoundError:
         return None

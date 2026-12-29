@@ -556,6 +556,13 @@ class Engine:
                     if published['fingerprint']!=data.get('fingerprint'):raise ValueError('발행 버전이 이미 존재합니다. 내용을 바꾸려면 ERP 보정값을 새 버전으로 저장하세요.')
                     result=json.loads(published['result'])
                 else:
+                    if data['kind']=='memorial':
+                        values=data['values']
+                        address=erp_memorial_invitation.repair_installation_address(values['venue'],values['address'])
+                        if erp_memorial_invitation.provider_office_address(address):
+                            raise ValueError('장례식장 상세주소를 확인해 입력해 주세요.')
+                        if address!=values['address']:
+                            data={**data,'values':{**values,'address':address}}
                     result,assets=self.prepare(data)
                     with LOCK:
                         self.check_cancelled(key)
@@ -785,7 +792,7 @@ def decorate_public_invitation(status, mime, raw):
         return raw
     if 'class="obituary classic"' in document:
         import erp_memorial_page
-        document=erp_memorial_page.compact_header(document)
+        document=erp_memorial_page.compact_header(erp_memorial_page.repair_published_directions(document))
     if not re.search(r'<(?:a|section|div)\b[^>]*\bclass\s*=\s*["\'](?:[^"\']*\s)?(?:wreath-promotion|shop|products)(?:\s[^"\']*)?["\']', document):
         return document.encode('utf-8')
     return render.add_rice_gift_dock(normalize_published_wreath_copy(document)).encode('utf-8')
@@ -1043,17 +1050,6 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     # Distinct token: existing invitation API / Kakao credentials remain unchanged.
     token=os.getenv('ERP_INVITATION_TOKEN','')
     tokens=[v for v in (token,os.getenv('ERP_AUTOMATION_TOKEN',''),os.getenv('ERP_INVITATION_BRIDGE_TOKEN','')) if v]
-    if path=='/erp/invitations/halls':
-        # Only the registry may accept the dedicated credential. Keep existing ERP-only access.
-        halls=os.getenv('MEMORIAL_HALL_TOKEN','')
-        supplied=handler.headers.get('Authorization','')
-        if (re.fullmatch(r'[a-f0-9]{64}',halls) and halls not in tokens
-                and hmac.compare_digest(supplied,'Bearer '+halls)):
-            return hall_admin(handler,method,engine(root,origin,legacy,extract),halls)
-        if not token or not hmac.compare_digest(supplied,'Bearer '+token):
-            handler.send_json({'error':'시설 관리 전용 인증 필요'},403)
-            return True
-        return hall_admin(handler,method,engine(root,origin,legacy,extract),token)
     if not any(hmac.compare_digest(handler.headers.get('Authorization',''),'Bearer '+v) for v in tokens):
         handler.send_json({'error':'초대장 서버 인증이 필요합니다.'},401);return True
     if path=='/erp/invitations/order-stats':
@@ -1082,6 +1078,8 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
         return True
     if erp_ai.dispatch(handler,method,path):return True
     worker=engine(root,origin,legacy,extract)
+    if path=='/erp/invitations/halls':
+        return hall_admin(handler, method, worker, token)
     if erp_invitation_library.dispatch(handler,method,path,root,worker):return True
     if erp_invitation_management.dispatch(handler,method,path,root,worker):return True
     try:

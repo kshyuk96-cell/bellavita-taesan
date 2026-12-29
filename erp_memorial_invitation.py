@@ -3,7 +3,7 @@ import datetime as dt
 import html as escape_html
 import json
 import re
-from urllib.parse import urlsplit,urljoin
+from urllib.parse import unquote,urlsplit,urljoin
 from lxml import html
 from PIL import Image,ImageDraw
 
@@ -68,6 +68,41 @@ def _visible(element):
   style=re.sub(r'\s+','',node.get('style','')).lower()
   if node.get('hidden') is not None or node.get('aria-hidden','').lower()=='true' or 'display:none' in style:return False
  return True
+
+# The provider footer's office address was saved into older memorial publications.
+_PROVIDER_OFFICE_ADDRESS = '경기도 수원시 영통구 신원로55, 테크트리영통지식산업센터 420호'
+_BUNDANG_HALL = '분당서울대학교병원 장례식장'
+_BUNDANG_ADDRESS = '경기도 성남시 분당구 구미로173번길 82 (구미동, 분당서울대학교병원)'
+
+
+def provider_office_address(address):
+ return isinstance(address,str) and re.sub(r'[\s,]+','',address) == re.sub(r'[\s,]+','',_PROVIDER_OFFICE_ADDRESS)
+
+
+def repair_installation_address(venue,address):
+ """Correct the verified hall's legacy office address, preserving other addresses."""
+ if provider_office_address(address) and re.fullmatch(
+  re.escape(_BUNDANG_HALL)+r'(?:\s+(?:특|VIP)?\s*\d+호실?)?', ' '.join((venue or '').split())
+ ):
+  return _BUNDANG_ADDRESS
+ return address
+
+
+def _ebbugo_map_address(tree):
+ """Read the visible address row and confirm it against its copy control."""
+ anchors=tree.xpath('//*[@id="obituary_view"]//section[contains(concat(" ",normalize-space(@class)," ")," sec05 ")]'
+  '//*[contains(concat(" ",normalize-space(@class)," ")," map_address ")]//li/a')
+ addresses=set()
+ for anchor in anchors:
+  copy=re.fullmatch(r"javascript:f_addr_copy\('([^']+)'\)\s*;?",anchor.get('href','').strip())
+  if not copy or not _visible(anchor):continue
+  row=anchor.getparent()
+  visible=' '.join(' '.join(row.xpath('text()')).split())
+  decoded=' '.join(unquote(copy[1]).split())
+  if visible and visible==decoded and len(visible)<=250:
+   addresses.add(visible)
+ return next(iter(addresses)) if len(addresses)==1 else ''
+
 
 def account_rows(raw):
  """Read the bank field or the same-row official public copy-button value."""
@@ -151,8 +186,12 @@ def extract(source,fetcher=None,target_mourner='',account_fetcher=None,portrait_
    description=_text(intro[0]);adjacent=intro[0].xpath('following-sibling::p[1]')
    if description in ('故','') and adjacent:description=(description+' '+_text(adjacent[0])).strip()
    public['deceasedDescription']=description[:160]
+  for footer in tree.xpath('//footer|//*[@id="footer"]'):
+   if footer.getparent() is not None:footer.drop_tree()
+  host=(urlsplit(url).hostname or '').removeprefix('www.')
+  map_address=_ebbugo_map_address(tree) if host=='ebbugo.org' else ''
   addr=tree.xpath('//*[@id="copytarget_addr"]')
-  if addr:public['address']=_text(addr[0])[:250]
+  if map_address or addr:public['address']=(map_address or _text(addr[0]))[:250]
   hall=tree.xpath('//*[contains(concat(" ",normalize-space(@class)," ")," map-wrap ")]//a[starts-with(@href,"tel:")]/@href')
   if hall:public['funeralPhone']=hall[0].removeprefix('tel:').strip()[:30]
   candidates=portrait_candidates(tree,url)
@@ -182,7 +221,7 @@ def extract(source,fetcher=None,target_mourner='',account_fetcher=None,portrait_
   for e in tree.xpath('//div|//p|//tr|//li|//dt|//dd|//h1|//h2|//section'):e.tail='\n'+(e.tail or '')
   text=tree.text_content()
  lines=[' '.join(x.split()) for x in text.splitlines() if x.strip()];labels={}
- names=['고인','고인명','성함','빈소','장례식장','주소','장례식장주소','상주','대표상주','발인','발인일시','입관','입관일시','입관일','발인일','장지','1차 장지','2차 장지','임종일','별세일','입실일','알림글']
+ names=['고인','고인명','성함','빈소','장례식장','주소','장례식장주소','장례식장 주소','상주','대표상주','발인','발인일시','입관','입관일시','입관일','발인일','장지','1차 장지','2차 장지','임종일','별세일','입실일','알림글']
  for i,line in enumerate(lines):
   m=re.match(r'^('+ '|'.join(names)+r')\s*[:：]\s*(.+)$',line)
   if m:labels.setdefault(m[1],m[2])
@@ -199,9 +238,10 @@ def extract(source,fetcher=None,target_mourner='',account_fetcher=None,portrait_
  if m:
   h=int(m[2]);minute=int(m[3]);h=h%12+(12 if m[1]=='오후' else 0) if m[1] else h
   if 0<=h<24 and 0<=minute<60:time=f'{h:02}:{minute:02}'
- venue=labels.get('장례식장','');room=labels.get('빈소','');address=public.get('address') or labels.get('주소') or labels.get('장례식장주소') or ''
- if not address:
-  road=[x for x in lines if re.search(r'(?:서울|경기|인천|부산|대구|대전|광주|울산|세종|강원|충남|충북|충청|전남|전북|전라|경남|경북|경상|제주).*(?:로|길|동|읍|면)\s*\d',x)]
+ venue=labels.get('장례식장','');room=labels.get('빈소','')
+ address=public.get('address') or labels.get('장례식장주소') or labels.get('장례식장 주소') or labels.get('주소') or ''
+ if not address or provider_office_address(address):
+  road=[x for x in lines if not provider_office_address(x) and re.search(r'^(?:서울|경기|인천|부산|대구|대전|광주|울산|세종|강원|충남|충북|충청|전남|전북|전라|경남|경북|경상|제주).*(?:로|길|동|읍|면)\s*\d',x)]
   if len(set(road))==1:address=road[0]
  if not room:
   found=re.search(r'((?:(?:지하|특|VIP)\s*)?\d+(?:층\s*)?(?:특\s*)?\d*호실|(?:특|VIP)\s*\d+호)',venue,re.I)
@@ -209,6 +249,11 @@ def extract(source,fetcher=None,target_mourner='',account_fetcher=None,portrait_
    room=found[0].strip()
    if venue.endswith(room):venue=venue[:-len(room)].strip(' /·,')
  if not venue and room:venue=room
+ address=repair_installation_address(venue,address)
+ if provider_office_address(address):
+  address=''
+ if not address:
+  warnings.append('장례식장 상세주소를 확인해 입력해 주세요.')
  target=normalize_mourner_name(target_mourner);selected=clean_mourner_accounts(accounts,target_mourner)
  if not target:warnings.append('고객 상주를 직접 지정하면 해당 상주의 계좌만 가져옵니다. 다른 상주 계좌는 저장하지 않았습니다.')
  elif not selected:warnings.append('지정한 고객 상주의 계좌를 정확히 하나로 확인하지 못했습니다. 다른 상주 계좌를 대신 가져오지 않았습니다.')
