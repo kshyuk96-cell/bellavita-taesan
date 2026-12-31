@@ -1028,7 +1028,7 @@ def letterb_source_review(handler, method):
         return
     conn = http.client.HTTPConnection(peer[1], int(peer[2]), timeout=5)
     try:
-        conn.request('POST', '/v1/public-fields', json.dumps({'url':source}), {
+        conn.request('POST', '/v1/public-fields', json.dumps({'url':source, **({'contract':'family-v1'} if body.get('contract')=='family-v1' else {})}), {
             'Content-Type':'application/json', 'Authorization':'Bearer '+token})
         response = conn.getresponse()
         if response.status != 200 or response.getheader('Content-Type','').split(';')[0] != 'application/json':
@@ -1038,7 +1038,7 @@ def letterb_source_review(handler, method):
             raise ValueError()
         data = json.loads(raw)
         fields = data.get('fields') if isinstance(data,dict) else None
-        if not isinstance(fields,dict) or set(fields) != {'groom','bride','when','venue','address'} or data.get('reviewRequired') is not True:
+        if not isinstance(fields,dict) or not ({'groom','bride','when','venue','address'} <= set(fields) <= ({'groom','bride','when','venue','address','name','groomParents','brideParents','groomRelation','brideRelation'} if body.get('contract')=='family-v1' else {'groom','bride','when','venue','address'})) or data.get('reviewRequired') is not True:
             raise ValueError()
         if not all(isinstance(v,str) and v.strip() and len(v)<=180 and not re.search(r'[<>\x00-\x1f]',v) for v in fields.values()):
             raise ValueError()
