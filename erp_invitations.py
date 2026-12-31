@@ -1014,7 +1014,7 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
         if reply:
             status,mime,raw=reply;raw=decorate_public_invitation(status,mime,raw)
             raw, frame_policy = show_hall(worker,status,mime,raw)
-            raw=public_html(raw,status,mime,method,path)
+            raw=public_html(raw,status,mime,method,path,root)
             handler.send_response(status);handler.send_header('Content-Type',mime);handler.send_header('Cache-Control','no-store');handler.send_header('Content-Length',str(len(raw)));handler.end_headers()
             if method!='HEAD':handler.wfile.write(raw)
             return True
@@ -1051,7 +1051,7 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
             raw, frame_policy = show_hall(worker,status,mime,raw)
             if frame_policy:
                 raw = align_memorial_actions(raw)
-        raw=public_html(raw,status,mime or '',method,path)
+        raw=public_html(raw,status,mime or '',method,path,root)
         handler.send_response(status);handler.send_header('Cache-Control','no-store')
         handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" + frame_policy);handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
         if mime:handler.send_header('Content-Type',mime)

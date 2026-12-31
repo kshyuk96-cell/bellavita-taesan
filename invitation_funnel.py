@@ -16,8 +16,7 @@ def initialize(database):
         conn.execute("CREATE TABLE IF NOT EXISTS launch(singleton INTEGER PRIMARY KEY CHECK(singleton=1), at TEXT NOT NULL)")
         conn.execute("CREATE TABLE IF NOT EXISTS events(public_id TEXT, price INTEGER, kind TEXT, nonce TEXT, PRIMARY KEY(public_id,price,kind,nonce)) WITHOUT ROWID")
         conn.execute("INSERT OR IGNORE INTO launch VALUES(1,?)",(datetime.now(timezone.utc).isoformat(),))
-
-        return conn.execute('SELECT at FROM launch WHERE singleton=1').fetchone()[0]
+        return conn.execute("SELECT at FROM launch WHERE singleton=1").fetchone()[0]
 
 def record(database, path, kind, nonce):
     link = pair(path)
@@ -41,13 +40,39 @@ def counters(database, path):
     except (TypeError,OSError,sqlite3.Error):
         return None
 
-def public_html(raw, status, mime, method, path):
+def published_pair(key, link):
+    from urllib.parse import urlsplit
+    if not isinstance(link,dict): return None
+    try:
+        public = urlsplit(str(link.get('url') or ''))
+        order = urlsplit(str(link.get('orderUrl') or ''))
+    except ValueError:
+        return None
+    allowed = {'bellavita-taesan-test.onrender.com', 'order.bellavita.kr'}
+    if any(u.scheme!='https' or u.netloc not in allowed for u in (public,order)):
+        return None
+    page = pair(public.path)
+    checkout = re.fullmatch(r'/i/([0-9a-f]{32})/(93500|99000)/order', order.path)
+    if not page or not checkout or order.query or order.fragment or page!=(key,link.get('price')) or int(checkout[2])!=page[1]:
+        return None
+    return (key,page[1]), (checkout[1],page[1])
+
+def public_html(raw, status, mime, method, path, root=None):
     if method != 'GET' or status != 200 or not mime.startswith('text/html') or not pair(path):
         return raw
     try:
         script = Path(__file__).with_name('public-link-events.js').read_bytes()
-        return raw.replace(b'</body>', b'<script>'+script+b'</script></body>', 1)
-    except OSError:
+        attribute = b''
+        if root is not None:
+            import json
+            key,price = pair(path)
+            row=json.loads((Path(root)/'erp-invitation-library'/'state.json').read_text()).get(key) or {}
+            pairs={item for link in row.get('links',[]) if (item:=published_pair(key,link)) and item[0]==(key,price)}
+            if len(pairs)==1 and not row.get('deleted'):
+                checkout_id=next(iter(pairs))[1][0]
+                attribute=b' data-checkout-id="'+checkout_id.encode('ascii')+b'"'
+        return raw.replace(b'</body>', b'<script'+attribute+b'>'+script+b'</script></body>', 1)
+    except (OSError,ValueError,TypeError,AttributeError):
         return raw
 
 def receive(handler, method, root):

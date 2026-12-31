@@ -55,7 +55,7 @@ def groups_from_catalog(catalog, origin):
                     url_owners.setdefault(url,set()).add(event)
             order=url_key(link.get('orderUrl'))
             x=urlsplit(order) if order else None
-            m=PAIR_PATH.fullmatch(x.path) if x and x.scheme=='https' and x.netloc==origin_url.netloc and not x.query else None
+            m=PAIR_PATH.fullmatch(x.path) if x and x.scheme=='https' and (x.netloc==origin_url.netloc or {x.netloc,origin_url.netloc}=={'bellavita-taesan-test.onrender.com','order.bellavita.kr'}) and not x.query else None
             if not m or (row.get('external') and not row.get('orderOnly')):
                 g['external']=True
                 continue
@@ -187,9 +187,8 @@ def query(root,origin,params,*,journal=None):
                 g['unlinked']+=1
             else:
                 owned[pair]=(g,pid)
-                from invitation_funnel import counters
                 path='/i/%s/%s.html'%pair
-                g['linkMetrics'][path]={'traffic':counters(Path(root)/'invitation-funnel.sqlite',path),'paidOrders':set()}
+                g['linkMetrics'][path]={'paidOrders':set()}
     file=Path(root)/'state.sqlite3'
     unavailable=bool(owned) and not file.is_file()
     row_capped=False
@@ -226,9 +225,37 @@ def query(root,origin,params,*,journal=None):
     for g in selection:
         g['ambiguousUrls']=sorted(url for url in g['urls'] if len(urls[url])!=1)
         g['urls']=sorted(url for url in g['urls'] if len(urls[url])==1)
-        g['itemIds']=[key for key,_ in g.pop('versions')]
-        for metrics in g['linkMetrics'].values():
-            metrics['paidOrders']=None if unavailable or row_capped or g['unlinked'] else len(metrics['paidOrders'])
+        from invitation_funnel import published_pair, counters
+        versions=g.pop('versions')
+        g['itemIds']=[key for key,_ in versions]
+        checkout_metrics=g['linkMetrics']
+        public_metrics={}
+        bindings={}
+        for key,row in versions:
+            if row.get('deleted') or row.get('external'):continue
+            for link in row.get('links',[]):
+                if not isinstance(link,dict):continue
+                try: public=urlsplit(link.get('url',''))
+                except (ValueError,TypeError):continue
+                if public.scheme=='https' and public.netloc in ('bellavita-taesan-test.onrender.com','order.bellavita.kr') and public.path in (f'/erp/i/{key}/{link.get("price")}.html',f'/i/{key}/{link.get("price")}.html') and link.get('price') in (93500,99000):
+                    path=f'/i/{key}/{link["price"]}.html'
+                    public_metrics[path]={'traffic':counters(Path(root)/'invitation-funnel.sqlite',path),'paidOrders':None}
+                binding=published_pair(key,link)
+                if binding:
+                    public,checkout=binding
+                    bindings.setdefault(checkout,set()).add(public)
+        seen=set()
+        for checkout,publications in bindings.items():
+            metric=checkout_metrics.get('/i/%s/%s.html'%checkout)
+            settled=None if not metric or len(publications)!=1 or unavailable or row_capped or g['unlinked'] else len(metric['paidOrders'])
+            for public in publications:
+                path='/i/%s/%s.html'%public
+                if path in seen:
+                    public_metrics[path]['paidOrders']=None
+                else:
+                    public_metrics[path]['paidOrders']=settled
+                    seen.add(path)
+        g['linkMetrics']=public_metrics
         g.pop('pairs')
     return {'events':selection,'capped':capped or row_capped,'sourcesUnavailable':unavailable,
             'catalogUnavailable':False,'dateCheck':date_check}

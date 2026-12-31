@@ -4,6 +4,7 @@
   if (location.hash === '#erp-staff-preview' || !match || window.top !== window || navigator.webdriver ||
       /bot|crawler|spider|preview|kakaotalk-scrap/i.test(navigator.userAgent)) return;
   const [, id, price] = match;
+  const checkoutId = document.currentScript?.dataset.checkoutId;
   const path = '/i/' + id + '/' + price;
   function emit(kind) {
     try {
@@ -30,7 +31,7 @@
     const url = new URL(link.href);
     const oldPublic = 'https://bellavita-taesan-test.onrender.com';
     const orderPublic = 'https://order.bellavita.kr';
-    const officialAlias = location.origin === oldPublic && url.origin === orderPublic;
-    if ((url.origin === location.origin || officialAlias) && url.pathname === path + '/order') emit('click');
+    const officialAlias = [oldPublic,orderPublic].includes(location.origin) && [oldPublic,orderPublic].includes(url.origin);
+    if ((url.origin === location.origin || officialAlias) && checkoutId && url.pathname === '/i/' + checkoutId + '/' + price + '/order') emit('click');
   }, true);
 })();
