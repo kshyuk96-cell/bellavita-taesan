@@ -1111,6 +1111,10 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     tokens=[v for v in (token,os.getenv('ERP_AUTOMATION_TOKEN',''),os.getenv('ERP_INVITATION_BRIDGE_TOKEN','')) if v]
     if not any(hmac.compare_digest(handler.headers.get('Authorization',''),'Bearer '+v) for v in tokens):
         handler.send_json({'error':'초대장 서버 인증이 필요합니다.'},401);return True
+    if path=='/erp/invitations/private-design-check':
+        from private_design_check import handle
+        handle(handler, method)
+        return True
     if path=='/erp/invitations/source-review':
         letterb_source_review(handler,method)
         return True
