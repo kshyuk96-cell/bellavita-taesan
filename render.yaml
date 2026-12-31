@@ -2,18 +2,24 @@ services:
   - type: web
     name: bellavita-taesan-test
     runtime: python
-    plan: free
+    branch: main
+    region: oregon
+    plan: 0.5c-512mb
+    numInstances: 1
+    autoDeployTrigger: "off"
     buildCommand: pip install -r requirements.txt
     startCommand: python agent.py
     healthCheckPath: /healthz
     envVars:
-      - key: TAESAN_BIND
-        value: 0.0.0.0
-      - key: TAESAN_WEBHOOK_SECRET
-        generateValue: true
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: TAESAN_MODEL
-        sync: false
-      - key: TAESAN_LIVE_WRITE
-        value: '0'
+      - key: LETTERB_RENDER_HOSTPORT
+        fromService:
+          type: pserv
+          name: letterb-renderer-trial-yxlk
+          property: hostport
+      - key: LETTERB_RENDER_TOKEN
+        fromService:
+          type: pserv
+          name: letterb-renderer-trial-yxlk
+          envVarKey: LETTERB_TOKEN
+      - key: LETTERB_RENDER_ENABLED
+        value: "1"
