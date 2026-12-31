@@ -914,20 +914,23 @@ def mark_hall(document, url):
 
 
 def show_hall(worker, status, mime, raw):
-    if status!=200 or not mime or not mime.startswith('text/html') or not raw or _HALL_SLOT.encode() not in raw:
+    if status!=200 or not mime or not mime.startswith('text/html') or not raw:
         return raw,''
-    if raw.count(_HALL_SLOT.encode())!=1 or b'<iframe' in raw.lower() or b'<article class="obituary classic">' not in raw:
+    if raw.count(_HALL_SLOT.encode())>1 or b'<iframe' in raw.lower() or b'<article class="obituary classic">' not in raw:
         return raw,''
     try:
         document = raw.decode()
     except UnicodeError:
         return raw,''
-    match = re.search(r'<h3>오시는 길</h3><strong>([^<]{1,100})</strong>'
+    matches = list(re.finditer(r'<h3>오시는 길</h3><strong>([^<]{1,100})</strong>'
                       r'<p class="muted preserve-lines">([^<]{1,150})</p>'
-                      + re.escape(_HALL_SLOT) +
+                      + '(?P<slot>(?:'+re.escape(_HALL_SLOT)+')?)' +
                       r'<div class="map-card"><span aria-hidden="true">⌖</span><p>\2</p>'
-                      r'(?=<a class="btn secondary" href="https://map\.naver\.com/p/search/)',document)
-    if not match:
+                      r'(?=<a class="btn secondary" href="https://map\.naver\.com/p/search/)',document))
+    if len(matches)!=1:
+        return raw,''
+    match=matches[0]
+    if document.count(_HALL_SLOT) != int(bool(match['slot'])):
         return raw,''
     url = hall_lookup(worker,match[1],match[2])
     if not url:
@@ -935,7 +938,7 @@ def show_hall(worker, status, mime, raw):
     frame = ('<div><iframe title="장례식장 위치" src="'+url+'" referrerpolicy="no-referrer" '
              'loading="lazy" style="display:block;width:100%;height:280px;border:0;'
              'border-radius:12px;margin:12px 0"></iframe>')
-    start = document.index(_HALL_SLOT)
+    start = match.start('slot')
     return (document[:start]+frame+document[match.end():]).encode(), '; frame-src https://www.google.com/maps/embed'
 
 
@@ -1001,11 +1004,18 @@ def same_wedding_own_product_redirect(worker, name):
 
 def dispatch(handler,method,path,root,origin,legacy,extract):
     """Return True when consumed. Invoke before existing do_GET/do_POST routes."""
+    from invitation_funnel import public_html, receive
+    if path=='/erp/invitation-events':
+        receive(handler,method,root)
+        return True
     legacy_page=re.fullmatch(r'/i/([a-f0-9]{32})/(93500\.html|99000\.html)',path)
     if legacy_page and method in ('GET','HEAD'):
         worker=engine(root,origin,legacy,extract);reply=erp_invitation_library.public(root,*legacy_page.groups(),customer_cta=True)
         if reply:
-            status,mime,raw=reply;raw=decorate_public_invitation(status,mime,raw);handler.send_response(status);handler.send_header('Content-Type',mime);handler.send_header('Cache-Control','no-store');handler.send_header('Content-Length',str(len(raw)));handler.end_headers()
+            status,mime,raw=reply;raw=decorate_public_invitation(status,mime,raw)
+            raw, frame_policy = show_hall(worker,status,mime,raw)
+            raw=public_html(raw,status,mime,method,path)
+            handler.send_response(status);handler.send_header('Content-Type',mime);handler.send_header('Cache-Control','no-store');handler.send_header('Content-Length',str(len(raw)));handler.end_headers()
             if method!='HEAD':handler.wfile.write(raw)
             return True
     if not path.startswith(('/erp/invitations/','/erp/i/','/erp/ai/')):return False
@@ -1041,8 +1051,9 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
             raw, frame_policy = show_hall(worker,status,mime,raw)
             if frame_policy:
                 raw = align_memorial_actions(raw)
+        raw=public_html(raw,status,mime or '',method,path)
         handler.send_response(status);handler.send_header('Cache-Control','no-store')
-        handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" + frame_policy);handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
+        handler.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" + frame_policy);handler.send_header('X-Content-Type-Options','nosniff');handler.send_header('Referrer-Policy','no-referrer')
         if mime:handler.send_header('Content-Type',mime)
         handler.end_headers()
         if raw and method!='HEAD':handler.wfile.write(raw)

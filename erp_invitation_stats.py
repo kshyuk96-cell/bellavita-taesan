@@ -178,12 +178,18 @@ def query(root,origin,params,*,journal=None):
         selection.append(g)
     selection.sort(key=lambda g:(g['date'],g['id']))
     capped=len(selection)>EVENT_CAP;selection=selection[:EVENT_CAP]
+    for g in selection:
+        g['linkMetrics']={}
     owned={}
     for g in selection:
         for pair,pid in g['pairs'].items():
             if len(pairs[pair])!=1 or pid=='!ambiguous':
                 g['unlinked']+=1
-            else:owned[pair]=(g,pid)
+            else:
+                owned[pair]=(g,pid)
+                from invitation_funnel import counters
+                path='/i/%s/%s.html'%pair
+                g['linkMetrics'][path]={'traffic':counters(Path(root)/'invitation-funnel.sqlite',path),'paidOrders':set()}
     file=Path(root)/'state.sqlite3'
     unavailable=bool(owned) and not file.is_file()
     row_capped=False
@@ -210,6 +216,8 @@ def query(root,origin,params,*,journal=None):
                     raise ValueError()
                 options=[v for k,v in d.get('options',[]) if k=='상품 선택' and isinstance(v,str)]
                 overlay=overrides.get(source_id) or {}
+                if row['state']=='paid' and not overlay.get('hidden'):
+                    g['linkMetrics']['/i/%s/%s.html'%(row['job'],row['price'])]['paidOrders'].add(source_id)
                 g['facts'].append({'sourceId':source_id,'legacyOrderId':str(row['legacy'] or overlay.get('erp_order_id') or ''),
                                    'state':row['state'],'hidden':bool(overlay.get('hidden')),'quantity':1,
                                    'product':options[0][:160] if len(options)==1 else ''})
@@ -219,6 +227,8 @@ def query(root,origin,params,*,journal=None):
         g['ambiguousUrls']=sorted(url for url in g['urls'] if len(urls[url])!=1)
         g['urls']=sorted(url for url in g['urls'] if len(urls[url])==1)
         g['itemIds']=[key for key,_ in g.pop('versions')]
+        for metrics in g['linkMetrics'].values():
+            metrics['paidOrders']=None if unavailable or row_capped or g['unlinked'] else len(metrics['paidOrders'])
         g.pop('pairs')
     return {'events':selection,'capped':capped or row_capped,'sourcesUnavailable':unavailable,
             'catalogUnavailable':False,'dateCheck':date_check}

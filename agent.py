@@ -1647,5 +1647,12 @@ if __name__ == '__main__':
     sendon_order_queue.start(db)
     import erp_correction_pulse
     erp_correction_pulse.start()
+    try:
+        from invitation_funnel import initialize
+        started_at = initialize(ROOT / 'invitation-funnel.sqlite')
+        print('INVITATION_FUNNEL startedAt=' + started_at, flush=True)
+    except (OSError, sqlite3.Error):
+        print('INVITATION_FUNNEL storage unavailable', flush=True)
+
     ThreadingHTTPServer((os.getenv('TAESAN_BIND', '127.0.0.1'), int(os.getenv('PORT', '8080'))),
                         Handler).serve_forever()
