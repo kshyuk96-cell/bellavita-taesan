@@ -1002,7 +1002,7 @@ def same_wedding_own_product_redirect(worker, name):
     return f'/erp/i/{target_key}/{name}'
 
 
-def letterb_source_review(handler, method):
+def letterb_source_review(handler, method, gallery=False):
     """Read visible public fields for staff review without creating a job or draft."""
     if method != 'POST':
         handler.send_json({'error': 'POST 요청이 필요합니다.'}, 405)
@@ -1026,17 +1026,26 @@ def letterb_source_review(handler, method):
     if not peer or int(peer[2]) > 65535 or not re.fullmatch(r'[!-~]{32,512}', token):
         handler.send_json({'error': '내부 검토 연결 준비가 필요합니다.'}, 503)
         return
-    conn = http.client.HTTPConnection(peer[1], int(peer[2]), timeout=5)
+    conn = http.client.HTTPConnection(peer[1], int(peer[2]), timeout=10 if gallery else 5)
     try:
-        conn.request('POST', '/v1/public-fields', json.dumps({'url':source, **({'contract':'family-v1'} if body.get('contract')=='family-v1' else {})}), {
+        conn.request('POST', '/v1/public-gallery' if gallery else '/v1/public-fields', json.dumps({'url':source, **({'contract':'family-v1'} if body.get('contract')=='family-v1' else {})}), {
             'Content-Type':'application/json', 'Authorization':'Bearer '+token})
         response = conn.getresponse()
         if response.status != 200 or response.getheader('Content-Type','').split(';')[0] != 'application/json':
             raise ValueError()
-        raw = response.read(8193)
-        if len(raw) > 8192:
+        limit = 30000 if gallery else 8192
+        raw = response.read(limit+1)
+        if len(raw) > limit:
             raise ValueError()
         data = json.loads(raw)
+        if gallery:
+            urls=data.get('urls') if isinstance(data,dict) else None
+            if not isinstance(urls,list) or not 4<=len(urls)<=24 or data.get('source')!=source or data.get('contract')!='visible-enlargement-v1':
+                raise ValueError()
+            if not all(isinstance(u,str) and len(u)<=1000 and re.fullmatch(r'https://cdn-letterb\.barunsoncard\.com/[^\s#\\]+',u) for u in urls) or len(set(urls))!=len(urls):
+                raise ValueError()
+            handler.send_json({'source':source,'urls':urls,'contract':'visible-enlargement-v1'})
+            return
         fields = data.get('fields') if isinstance(data,dict) else None
         if not isinstance(fields,dict) or not ({'groom','bride','when','venue','address'} <= set(fields) <= ({'groom','bride','when','venue','address','name','groomParents','brideParents','groomRelation','brideRelation'} if body.get('contract')=='family-v1' else {'groom','bride','when','venue','address'})) or data.get('reviewRequired') is not True:
             raise ValueError()
@@ -1114,6 +1123,9 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     if path=='/erp/invitations/private-design-check':
         from private_design_check import handle
         handle(handler, method)
+        return True
+    if path=='/erp/invitations/gallery-review':
+        letterb_source_review(handler,method,gallery=True)
         return True
     if path=='/erp/invitations/source-review':
         letterb_source_review(handler,method)
