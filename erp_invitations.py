@@ -1002,6 +1002,54 @@ def same_wedding_own_product_redirect(worker, name):
     return f'/erp/i/{target_key}/{name}'
 
 
+def letterb_source_review(handler, method):
+    """Read visible public fields for staff review without creating a job or draft."""
+    if method != 'POST':
+        handler.send_json({'error': 'POST 요청이 필요합니다.'}, 405)
+        return
+    if os.getenv('LETTERB_RENDER_ENABLED') != '1':
+        handler.send_json({'error': '공개 원본 검토가 비활성 상태입니다.'}, 503)
+        return
+    try:
+        length = int(handler.headers.get('Content-Length', '0'))
+        if not 0 < length <= 512:
+            raise ValueError()
+        body = json.loads(handler.rfile.read(length))
+        source = body.get('source') if isinstance(body, dict) else None
+        if not isinstance(source, str) or not re.fullmatch(r'https://letterb\.barunsoncard\.com/inv-[A-Za-z0-9_-]{1,64}/?', source):
+            raise ValueError()
+    except (TypeError, ValueError):
+        handler.send_json({'error': '레터비 공개 청첩장 주소를 확인하세요.'}, 400)
+        return
+    peer = re.fullmatch(r'([a-z0-9][a-z0-9-]{0,62}):([1-9][0-9]{0,4})', os.getenv('LETTERB_RENDER_HOSTPORT', ''))
+    token = os.getenv('LETTERB_RENDER_TOKEN', '')
+    if not peer or int(peer[2]) > 65535 or not re.fullmatch(r'[!-~]{32,512}', token):
+        handler.send_json({'error': '내부 검토 연결 준비가 필요합니다.'}, 503)
+        return
+    conn = http.client.HTTPConnection(peer[1], int(peer[2]), timeout=5)
+    try:
+        conn.request('POST', '/v1/public-fields', json.dumps({'url':source}), {
+            'Content-Type':'application/json', 'Authorization':'Bearer '+token})
+        response = conn.getresponse()
+        if response.status != 200 or response.getheader('Content-Type','').split(';')[0] != 'application/json':
+            raise ValueError()
+        raw = response.read(8193)
+        if len(raw) > 8192:
+            raise ValueError()
+        data = json.loads(raw)
+        fields = data.get('fields') if isinstance(data,dict) else None
+        if not isinstance(fields,dict) or set(fields) != {'groom','bride','when','venue','address'} or data.get('reviewRequired') is not True:
+            raise ValueError()
+        if not all(isinstance(v,str) and v.strip() and len(v)<=180 and not re.search(r'[<>\x00-\x1f]',v) for v in fields.values()):
+            raise ValueError()
+    except (OSError, ValueError, http.client.HTTPException):
+        handler.send_json({'error': '공개 정보 대조가 필요합니다.'}, 502)
+        return
+    finally:
+        conn.close()
+    handler.send_json({'reviewRequired':True,'fields':fields})
+
+
 def dispatch(handler,method,path,root,origin,legacy,extract):
     """Return True when consumed. Invoke before existing do_GET/do_POST routes."""
     from invitation_funnel import public_html, receive
@@ -1063,6 +1111,9 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
     tokens=[v for v in (token,os.getenv('ERP_AUTOMATION_TOKEN',''),os.getenv('ERP_INVITATION_BRIDGE_TOKEN','')) if v]
     if not any(hmac.compare_digest(handler.headers.get('Authorization',''),'Bearer '+v) for v in tokens):
         handler.send_json({'error':'초대장 서버 인증이 필요합니다.'},401);return True
+    if path=='/erp/invitations/source-review':
+        letterb_source_review(handler,method)
+        return True
     if path=='/erp/invitations/order-stats':
         from erp_invitation_stats import handle_read
         return handle_read(handler,method,path,root,origin)
