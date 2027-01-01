@@ -1124,6 +1124,10 @@ def dispatch(handler,method,path,root,origin,legacy,extract):
         from private_design_check import handle
         handle(handler, method)
         return True
+    if path=='/erp/invitations/operator-normalize':
+        from operator_normalizer import handle
+        handle(handler, method)
+        return True
     if path=='/erp/invitations/gallery-review':
         letterb_source_review(handler,method,gallery=True)
         return True
